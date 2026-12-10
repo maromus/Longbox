@@ -1041,7 +1041,10 @@ const TAGS = { core: "core", rec: "recommended", opt: "optional" };
 const words = (s) => String(s).toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
 const PATHS = (window.LB_PATHS || []).map((p) => {
   p.steps = [];
-  p.eras.forEach((era, ei) => era.steps.forEach((s) => { s.id = s.id || words(s.t).join("-"); s.era = ei; p.steps.push(s); }));
+  p.eras.forEach((era, ei) => {
+    const eraYear = +(era.title.match(/\b(19|20)\d\d\b/)?.[0] || 0);   // "2004–2010" -> 2004; none -> no check
+    era.steps.forEach((s) => { s.id = s.id || words(s.t).join("-"); s.era = ei; s.from ??= eraYear; p.steps.push(s); });
+  });
   p.byId = new Map(p.steps.map((s) => [s.id, s]));
   return p;
 });
@@ -1072,6 +1075,10 @@ function autoParts(p, s) {
     if (sh.loose || sh.publisher.toLowerCase() !== pub) continue;
     const hay = sh.words || (sh.words = words(sh.title));
     if (not.some((w) => hay.includes(w))) continue;
+    // an older series with the same name (Secret War 1984 vs 2004): skip shelves that start
+    // more than 2 years before the step's era (a step's `from` overrides; 0 = no check)
+    const shelfYear = parseInt(sh.years, 10);
+    if (s.from && shelfYear && shelfYear < s.from - 2) continue;
     const hits = items.filter((it) => {
       if (it.y && !new RegExp(it.y).test(String(sh.years || ""))) return false;
       const ph = words(it.w);

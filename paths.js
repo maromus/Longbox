@@ -16,6 +16,9 @@
  *         (for one big folder holding several runs, like Batman Vol 3). Leave m out to
  *         match on the title.
  *   not   words that rule a shelf out (e.g. "ii" keeps Civil War II out of Civil War)
+ *   from  the earliest year a matching shelf may start (2 years' slack). Defaults to the
+ *         era's first year, so Secret War (2004) never picks up an older Secret War.
+ *         0 = no check (e.g. Detective Comics, whose folder may say 1937).
  * A step's id is made from its title unless it has its own `id`.
  * Lean mode shows core and rec steps; Full runs mode shows everything.
  * Wrong match on the tablet? Long-press the step and link the right shelf.
@@ -111,7 +114,7 @@ window.LB_PATHS = [
     { title: "2018–2023", steps: [
       { t: "Spider-Geddon", tag: "opt", m: ["spider geddon"] },
       { t: "Age of X-Man", tag: "opt", m: ["age of x man"] },
-      { t: "Aaron's Thor", id: "aaron-thor", tag: "rec", run: true, full: true, note: "2012–19, building to War of the Realms",
+      { t: "Aaron's Thor", id: "aaron-thor", from: 2012, tag: "rec", run: true, full: true, note: "2012–19, building to War of the Realms",
         m: ["thor god of thunder", "unworthy thor", { w: "mighty thor", y: "^201[5-9]" }, { w: "thor", y: "^201[89]" }] },
       { t: "War of the Realms", tag: "core", in: "aaron-thor" },
       { t: "Hickman's X-Men", id: "hickman-xmen", tag: "core", run: true, note: "House of X / Powers of X onward",
@@ -177,7 +180,7 @@ window.LB_PATHS = [
       { t: "DC Universe: Rebirth #1", id: "rebirth", tag: "core", m: ["dc universe rebirth", { w: "rebirth", y: "^2016" }] },
       { t: "Tom King's Batman", id: "king-batman", tag: "core", run: true, note: "Batman #1–85",
         m: [{ w: "batman vol 3", r: [1, 85] }, { w: "batman", y: "^2016", exact: true, r: [1, 85] }, "tom king batman"] },
-      { t: "Tynion's Detective Comics", id: "tynion-tec", tag: "rec", run: true, note: "Detective #934–981",
+      { t: "Tynion's Detective Comics", id: "tynion-tec", from: 0, tag: "rec", run: true, note: "Detective #934–981",
         m: [{ w: "detective comics", r: [934, 981] }, "tynion detective"] },
       { t: "Dark Days → Dark Nights: Metal", id: "metal", tag: "core", m: ["dark nights metal", "dark days"] },
       { t: "Doomsday Clock", tag: "core", note: "A canon changer" },
@@ -195,11 +198,11 @@ window.LB_PATHS = [
       { t: "Lazarus Planet", tag: "opt" },
       { t: "Knight Terrors", tag: "opt" },
       { t: "Beast World", tag: "opt" },
-      { t: "Zdarsky's Batman", id: "zdarsky-batman", tag: "rec", run: true, note: "Batman #125–157",
+      { t: "Zdarsky's Batman", id: "zdarsky-batman", from: 2016, tag: "rec", run: true, note: "Batman #125–157",
         m: [{ w: "batman vol 3", r: [125, 157] }, { w: "batman", y: "^2016", exact: true, r: [125, 157] }, "zdarsky batman"] },
       { t: "Absolute Power", tag: "core" },
       { t: "DC All In", id: "all-in", tag: "core", note: "The DC All In Special (2024)", m: ["dc all in", "all in special"] },
-      { t: "Batman: Hush 2", id: "hush-2", tag: "rec", note: "Batman #158–163",
+      { t: "Batman: Hush 2", id: "hush-2", from: 2016, tag: "rec", note: "Batman #158–163",
         m: ["hush 2", { w: "batman vol 3", r: [158, 163] }, { w: "batman", y: "^2016", exact: true, r: [158, 163] }] },
       { t: "DC K.O.", id: "dc-ko", tag: "core", note: "2025–26", m: ["dc k o", "dc ko"] },
       { t: "Fraction's Batman", id: "fraction-batman", tag: "rec", run: true, note: "The 2025 relaunch, from #1",
