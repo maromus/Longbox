@@ -1077,7 +1077,7 @@ function autoParts(p, s) {
     if (not.some((w) => hay.includes(w))) continue;
     // an older series with the same name (Secret War 1984 vs 2004): skip shelves that start
     // more than 2 years before the step's era (a step's `from` overrides; 0 = no check)
-    const shelfYear = parseInt(sh.years, 10);
+    const shelfYear = shelfStart(sh);
     if (s.from && shelfYear && shelfYear < s.from - 2) continue;
     const hits = items.filter((it) => {
       if (it.y && !new RegExp(it.y).test(String(sh.years || ""))) return false;
@@ -1088,6 +1088,19 @@ function autoParts(p, s) {
   }
   return parts;
 }
+// The year a shelf starts: from its folder name "(2004)", else a year written in the name,
+// else the earliest year in its file names (so a folder named just "Secret War" holding
+// "Secret Wars 001 (1984).cbr" still counts as 1984). 0 = unknown.
+function shelfStart(sh) {
+  if (sh.start != null) return sh.start;
+  let y = parseInt(sh.years, 10) || +(sh.title.match(/\b(19|20)\d\d\b/)?.[0] || 0);
+  if (!y) {
+    const ys = sh.books.map((b) => b.p.yearFrom || b.p.year).filter((n) => n && isYear(n));
+    y = ys.length ? Math.min(...ys) : 0;
+  }
+  return (sh.start = y);
+}
+const folderName = (sh) => sh.id.slice(sh.publisher.length + 1) || sh.title;
 // shelves you linked by hand always count whole
 function stepParts(p, s) {
   const saved = localStorage.getItem(linkKey(p, s));
@@ -1199,14 +1212,14 @@ function renderPath(p) {
 function openStep(p, s) {
   const st = stepState(p, s);
   if (st.shelves.length === 1) go({ v: "shelf", id: st.shelves[0].id });
-  else if (st.shelves.length > 1) openSheet(s.t, "Which shelf?", st.shelves.map((sh) => ({ label: sh.title + (sh.years ? ` (${sh.years})` : ""), run: () => go({ v: "shelf", id: sh.id }) })));
+  else if (st.shelves.length > 1) openSheet(s.t, "Which shelf?", st.shelves.map((sh) => ({ label: folderName(sh), run: () => go({ v: "shelf", id: sh.id }) })));
   else stepMenu(p, s);
 }
 function stepMenu(p, s) {
   const st = stepState(p, s);
   const unread = st.books.filter((b) => !isRead(b));
   openSheet(s.t, [TAGS[s.tag], stepStatus(p, s, st), isLinkedByHand(p, s) ? "linked by you" : ""].filter(Boolean).join(" · "), [
-    ...st.shelves.map((sh) => ({ label: `Open shelf: ${sh.title}`, run: () => go({ v: "shelf", id: sh.id }) })),
+    ...st.shelves.map((sh) => ({ label: `Open shelf: ${folderName(sh)}`, run: () => go({ v: "shelf", id: sh.id }) })),
     { label: st.shelves.length ? "Link a different shelf…" : "Link a shelf…", run: () => pickShelf(p, s, false) },
     st.shelves.length ? { label: "Add another shelf to this step…", run: () => pickShelf(p, s, true) } : null,
     isLinkedByHand(p, s) ? { label: "Go back to the automatic match", run: () => { localStorage.removeItem(linkKey(p, s)); refresh(); toast("Back to the automatic match."); } } : null,
