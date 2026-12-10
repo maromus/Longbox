@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Longbox</title>
+<meta name="description" content="A personal comic reader for CBR and CBZ files, with shelves, reading order and progress.">
+<meta name="theme-color" content="#121015">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a comic shop's back room — loud covers, quiet furniture.
+   IDEA: longboxes and shelves; your covers are the picture.
+   COLOUR: ink-black ground, newsprint text, printer's red and yellow accents.
+   TYPE: Anton for titles, Barlow for everything else. */
+:root{color-scheme:dark;--bg:#121015;--ink:#f3eee3;--dim:#b6aea2;--card:#1c1920;--line:#2d2932;--red:#e63a2e;--yel:#ffcc33;--ok:#4fbf72;--safe-b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:Anton,Impact,'Arial Narrow',sans-serif;font-weight:400;line-height:1.05;margin:0;letter-spacing:.01em}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--yel);outline-offset:3px}
+.btn{min-height:48px;padding:10px 22px;border-radius:4px;border:0;background:var(--yel);color:#121015;font-weight:700;font-size:16px;box-shadow:4px 4px 0 var(--red)}
+.btn:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--red)}
+.link{background:none;border:0;color:var(--yel);font-weight:700;text-decoration:underline;padding:0}
+.band{padding:22px max(4vw,16px) 6px;max-width:1500px;margin:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* top bar */
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px max(4vw,16px);background:rgba(18,16,21,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.logo{background:none;border:0;padding:0;font-family:Anton,Impact,sans-serif;font-size:28px;color:var(--ink);text-shadow:3px 3px 0 var(--red);flex:none;min-height:44px}
+.search{flex:1;max-width:520px;margin-left:auto;position:relative}
+.search input{width:100%;min-height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:16px;padding:8px 16px 8px 40px}
+.search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:18px;height:18px;stroke:var(--dim)}
+.iconbtn{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;flex:none}
+.menu{position:absolute;right:max(4vw,16px);top:60px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px;display:grid;min-width:220px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.menu[hidden]{display:none}
+.menu button{background:none;border:0;text-align:left;padding:12px 14px;border-radius:4px;min-height:44px}
+.menu button:hover{background:#2a2630}
+.note{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:10px max(4vw,16px) 0;padding:10px 14px;border-radius:6px;background:var(--yel);color:#121015;font-weight:600}
+.note[hidden]{display:none}
+.note .btn{box-shadow:none;background:#121015;color:var(--yel);min-height:40px;padding:6px 16px}
+</style>
+</head>
+<body>
+<header class="bar">
+  <button class="logo" id="home" aria-label="Longbox home">Longbox</button>
+  <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.5-4.5"/></svg><input id="q" type="search" placeholder="Search titles, series, shelves" aria-label="Search"></label>
+  <button class="iconbtn" id="menuBtn" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+  <div class="menu" id="menu" hidden><button id="mRescan">Rescan for new comics</button><button id="mFolder">Choose a different folder</button></div>
+</header>
+<div class="note" id="note" hidden><span id="noteText"></span><button class="btn" id="noteBtn" hidden></button></div>
+
+<style>
+/* welcome */
+.welcome{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(24px,5vw,64px);align-items:center;max-width:1100px;margin:auto;padding:clamp(28px,6vw,72px) max(4vw,16px)}
+@media(max-width:720px){.welcome{grid-template-columns:minmax(0,1fr)}}
+.w-art{position:relative;aspect-ratio:1/1;max-width:420px;width:100%;margin:auto}
+.w-art span{position:absolute;inset:12% 22%;border-radius:6px;background:linear-gradient(160deg,var(--c1),var(--c2));box-shadow:6px 6px 0 rgba(0,0,0,.45);transform:rotate(calc((var(--i) - 2) * 9deg)) translateX(calc((var(--i) - 2) * 18%));--c1:#e63a2e;--c2:#7d1912}
+.w-art span:nth-child(2){--c1:#ffcc33;--c2:#b8861a}.w-art span:nth-child(3){--c1:#3b5bdb;--c2:#1b2a6b}.w-art span:nth-child(4){--c1:#2b9a66;--c2:#114a30}.w-art span:nth-child(5){--c1:#f3eee3;--c2:#a49c8f}
+.w-art span::after{content:"";position:absolute;inset:0;border-radius:6px;background:radial-gradient(circle,rgba(0,0,0,.22) 1.5px,transparent 2px) 0 0/9px 9px}
+.w-text h1{font-size:clamp(36px,6vw,56px);margin-bottom:14px}
+.w-text p{color:var(--dim);max-width:52ch}.w-text ol{padding-left:1.2em;margin:16px 0 24px}.w-text li{margin:4px 0}
+.warn{color:var(--yel)!important}
+
+/* rows, grids and tiles */
+.h{font-size:clamp(24px,3vw,32px);margin-bottom:12px}
+.row{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 2px 16px;scrollbar-width:thin}
+.row .bk{flex:none;width:150px;scroll-snap-align:start}.row .bk.big{width:170px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:20px 16px;padding:4px max(4vw,16px) 26px;max-width:1500px;margin:auto}
+.band .grid{padding-inline:0}
+@media(min-width:1000px){.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}
+.bk{background:none;border:0;padding:0;text-align:left;display:block;width:100%}
+.cv{position:relative;display:block;aspect-ratio:2/3;border-radius:4px;overflow:hidden;background:#25212a center/cover no-repeat;box-shadow:0 1px 0 #3a3540 inset,4px 4px 0 rgba(0,0,0,.5);transition:transform .15s}
+.bk:active .cv{transform:translate(2px,2px)}
+.cv .fb{position:absolute;inset:auto 8px 10px;font-family:Anton,Impact,sans-serif;font-size:16px;line-height:1.1;color:#d3cbbf}
+.cv.has .fb{display:none}
+.cv .ord{position:absolute;top:6px;left:6px;min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:var(--red);color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center}
+.cv .kb{position:absolute;right:0;bottom:0;background:var(--yel);color:#121015;font-weight:700;font-size:12px;padding:1px 7px;border-top-left-radius:4px}
+.cv .tick{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:14px;background:var(--ok);box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.cv .tick::after{content:"";position:absolute;left:10px;top:6px;width:7px;height:13px;border:solid #0e2a19;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.bk.done .cv{filter:saturate(.55) brightness(.8)}
+.cv .pg{position:absolute;left:0;right:0;bottom:0;height:6px;background:rgba(0,0,0,.55)}.cv .pg i{display:block;height:100%;background:var(--yel)}
+.bk .cap{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:9px;font-weight:600;font-size:15px;line-height:1.25}
+.bk .sub{display:block;color:var(--dim);font-size:13px}
+.empty{color:var(--dim)}
+
+/* publishers and shelf cards */
+.pubhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin:14px 0 14px;border-bottom:2px solid var(--line);padding-bottom:8px}
+.pub{font-size:clamp(44px,7vw,72px);color:var(--yel);text-shadow:4px 4px 0 var(--red)}
+.pubhead p{margin:0;color:var(--dim);font-weight:600}
+.shelves{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:26px 20px;padding-bottom:20px}
+.shelf{background:none;border:0;padding:0;text-align:left;display:grid;gap:4px}
+.stack{position:relative;display:block;height:200px;margin-bottom:8px}
+.stack .cv{position:absolute;top:0;width:126px;left:calc(var(--i) * 46px);transform:rotate(calc(var(--i) * 3deg - 3deg));box-shadow:5px 5px 0 rgba(0,0,0,.55)}
+.shelf:active .stack{transform:translateY(2px)}
+.sh-t{font-family:Anton,Impact,sans-serif;font-size:22px;line-height:1.1}
+.sh-m{color:var(--dim);font-size:14px}
+.meter{display:block;height:6px;border-radius:3px;background:#2d2932;overflow:hidden;max-width:220px}.meter i{display:block;height:100%;background:var(--yel)}
+.meter.wide{max-width:420px;margin:12px 0 18px}
+
+/* shelf page */
+.hero{position:relative;overflow:hidden;min-height:300px;display:flex;align-items:flex-end;border-bottom:1px solid var(--line)}
+.hero-bg{position:absolute!important;inset:-40px;aspect-ratio:auto!important;border-radius:0!important;filter:blur(28px) saturate(1.3) brightness(.45);transform:scale(1.1);box-shadow:none!important}
+.hero-bg .fb{display:none}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,16,21,.2),var(--bg) 96%)}
+.hero-in{position:relative;z-index:1;padding:20px max(4vw,16px) 22px;max-width:1500px;width:100%;margin:auto}
+.back{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.15);border-radius:20px;min-height:40px;padding:6px 14px;font-weight:600;margin-bottom:16px}
+.hero h1{font-size:clamp(38px,6.5vw,68px);max-width:18ch;text-wrap:balance}
+.hero-m{color:#d8d0c4;font-weight:600;margin:8px 0 0}
+.gaps{margin-top:16px;color:#d8d0c4;font-size:14px}.gaps summary{cursor:pointer;font-weight:700;color:var(--yel);min-height:32px}.gaps ul{margin:6px 0 0;padding-left:1.2em}
+.sech{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:clamp(22px,2.8vw,28px);padding:22px max(4vw,16px) 12px;max-width:1500px;margin:auto}
+.sech .crumb{flex-basis:100%;font-family:Barlow,sans-serif;font-size:13px;font-weight:700;color:var(--yel)}
+.sech .step{min-width:34px;height:34px;padding:0 9px;border-radius:17px;background:var(--red);color:#fff;font:700 15px Barlow,sans-serif;display:grid;place-items:center}
+</style>
+<main id="main"></main>
+
+<style>
+/* reader */
+body.reading{overflow:hidden}
+#rd{position:fixed;inset:0;z-index:20;background:#000;color:#fff}
+#rd[hidden]{display:none}
+#rdStage{position:absolute;inset:0;overflow:auto;display:flex;align-items:center;justify-content:center;gap:0;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+#rdStage img{display:block;max-width:100%;max-height:100dvh;object-fit:contain;-webkit-user-drag:none}
+#rd.two #rdStage img{max-width:50%}
+#rdStage img[hidden]{display:none}
+#rd[data-fit=width] #rdStage{align-items:flex-start}
+#rd[data-fit=width] #rdStage img{max-height:none;width:100%}
+.hudt,.hudb{position:absolute;left:0;right:0;background:rgba(18,16,21,.9);backdrop-filter:blur(8px);transition:opacity .2s,transform .2s;z-index:2}
+.hudt{top:0;display:flex;align-items:center;gap:10px;padding:8px max(3vw,10px)}
+.hudb{bottom:0;padding:8px max(3vw,14px) calc(10px + var(--safe-b));display:grid;gap:6px}
+#rd:not(.hud) .hudt{opacity:0;transform:translateY(-100%);pointer-events:none}
+#rd:not(.hud) .hudb{opacity:0;transform:translateY(100%);pointer-events:none}
+.hudt .t{flex:1;min-width:0}
+.hudt b{display:block;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hudt span{font-size:13px;color:#cfc7bb}
+.hb{min-height:44px;padding:8px 14px;border-radius:4px;border:1px solid #4a4450;background:#25212a;font-weight:700;font-size:14px;white-space:nowrap}
+.hudrow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#rdSlider{width:100%;accent-color:var(--yel);height:32px}
+#rdPage{font-weight:700;text-align:center}
+#rdEnd{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:rgba(18,16,21,.88);padding:20px}
+#rdEnd[hidden]{display:none}
+#rdEnd .box{max-width:440px;display:grid;gap:14px;text-align:center}
+#rdEnd h2{font-size:clamp(32px,5vw,44px);color:var(--yel);text-shadow:3px 3px 0 var(--red)}
+#rdEnd p{margin:0;color:#d8d0c4}
+#rdEnd .hb{min-height:48px}
+</style>
+<div id="rd" class="hud" hidden data-fit="page">
+  <div id="rdStage"><img id="rdA" alt="Comic page"><img id="rdB" alt="Comic page" hidden></div>
+  <div class="hudt"><button class="hb" id="rdBack" aria-label="Back to library">‹</button><div class="t"><b id="rdTitle"></b><span id="rdShelf"></span></div><button class="hb" id="rdClose">Close</button></div>
+  <div class="hudb">
+    <input type="range" id="rdSlider" min="0" max="0" value="0" aria-label="Page">
+    <span id="rdPage"></span>
+    <div class="hudrow"><button class="hb" id="rdSpread">Two pages: on</button><button class="hb" id="rdFit">Fit width</button><button class="hb" id="rdRead">Mark as read</button></div>
+  </div>
+  <div id="rdEnd" hidden><div class="box"><h2>The end</h2><p id="rdEndMsg"></p><button class="btn" id="rdEndNext">Next</button><button class="hb" id="rdEndShelf">Back to the shelf</button><button class="hb" id="rdEndStay">Stay on the last page</button></div></div>
+</div>
+<script src="app.js?v=202612100841"></script>
+</body>
+</html>
