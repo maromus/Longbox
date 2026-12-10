@@ -1081,12 +1081,28 @@ function nameHits(s, hay, years, start) {
 const yearsOf = (books) => { const ys = books.map((b) => b.p.yearFrom || b.p.year).filter((n) => n && isYear(n)); return ys.length ? Math.min(...ys) : 0; };
 const sectionStart = (sec) => sec.start ?? (sec.start = yearsOf(sec.books));
 
-// Sub-folders a step names, e.g. "06 - Batman & Robin" inside a Morrison folder:
-// sub-folder key -> step id (the first step in path order wins). Rebuilt when the library changes.
+// Loose comics a path may use: those straight in the comics folder (any path) and those
+// straight in the path's publisher folder (e.g. a file sitting in Marvel/ itself)
+const isRootShelf = (sh) => sh.loose && sh.books[0]?.path.length === 0;
+const looseFor = (p, sh) => sh.loose && (isRootShelf(sh) || sh.publisher.toLowerCase() === p.publisher.toLowerCase());
+// Does a step name this loose comic? Its name before any brackets, e.g. "Secret War" from
+// "Secret War (2009).cbr", checked like a folder name; issue ranges count here too.
+function bookHits(s, b) {
+  const y = b.p.yearFrom || b.p.year || 0;
+  const hits = nameHits(s, b.words || (b.words = words(b.p.series || b.p.head || "")), String(y || ""), y);
+  return hits.length && (!hits.every((it) => it.r) || inRanges(b, hits.map((it) => it.r)));
+}
+
+// Sub-folders a step names, e.g. "06 - Batman & Robin" inside a Morrison folder, and loose
+// comics it names: key -> step id (the first step in path order wins). Rebuilt when the library changes.
 function sectionClaims(p) {
   if (p.claims?.of === lib.shelves) return p.claims.map;
   const map = new Map(), pub = p.publisher.toLowerCase();
   for (const s of p.steps) for (const sh of lib.shelves) {
+    if (looseFor(p, sh)) {
+      for (const b of sh.books) if (!map.has(b.key) && bookHits(s, b)) map.set(b.key, s.id);
+      continue;
+    }
     if (sh.loose || sh.publisher.toLowerCase() !== pub) continue;
     for (const sec of sh.sections) {
       if (!sec.title || map.has(sec.key)) continue;
@@ -1104,6 +1120,11 @@ function sectionClaims(p) {
 function autoParts(p, s) {
   const pub = p.publisher.toLowerCase(), claims = sectionClaims(p), parts = [];
   for (const sh of lib.shelves) {
+    if (looseFor(p, sh)) {
+      const mine = sh.books.filter((b) => claims.get(b.key) === s.id);
+      if (mine.length) parts.push({ shelf: sh, books: mine, sections: null, ranges: null });
+      continue;
+    }
     if (sh.loose || sh.publisher.toLowerCase() !== pub) continue;
     const hits = nameHits(s, sh.words || (sh.words = words(sh.title)), sh.years, shelfStart(sh));
     if (hits.length) {
@@ -1126,7 +1147,8 @@ function shelfStart(sh) {
 }
 const folderName = (sh) => sh.id.slice(sh.publisher.length + 1) || sh.title;
 // "Grant Morrison's Batman › Final Crisis" for a part that is only some sub-folders
-const partName = (x) => folderName(x.shelf) + (x.sections && x.sections.every((sec) => sec.title) ? ` › ${x.sections.map((sec) => sec.title).join(", ")}` : "");
+const partName = (x) => x.books ? `${x.shelf.publisher} › loose: ${x.books.map((b) => b.p.label).slice(0, 3).join(", ")}${x.books.length > 3 ? "…" : ""}`
+  : folderName(x.shelf) + (x.sections && x.sections.every((sec) => sec.title) ? ` › ${x.sections.map((sec) => sec.title).join(", ")}` : "");
 // shelves you linked by hand always count whole
 function stepParts(p, s) {
   const saved = localStorage.getItem(linkKey(p, s));
@@ -1144,7 +1166,7 @@ function setLinks(p, s, ids) { localStorage.setItem(linkKey(p, s), JSON.stringif
 function stepState(p, s, depth = 0) {
   const parts = stepParts(p, s);
   const shelves = parts.map((x) => x.shelf);
-  const books = parts.flatMap((x) => (x.sections ? x.sections.flatMap((sec) => sec.books) : x.shelf.books).filter((b) => inRanges(b, x.ranges)));
+  const books = parts.flatMap((x) => (x.books || (x.sections ? x.sections.flatMap((sec) => sec.books) : x.shelf.books)).filter((b) => inRanges(b, x.ranges)));
   const read = books.filter(isRead).length;
   const marked = localStorage.getItem(doneKey(p, s)) === "1";
   const run = s.in ? p.byId.get(s.in) : null;
