@@ -879,7 +879,10 @@ const LOOKS = {
   comic: { label: "Comic shop", note: "Halftone dots, ink outlines, burst badges.", comic: true },
   boxes: { label: "Comic shop + Longboxes", note: "Shelves become dividers in cardboard longboxes.", comic: true, boxes: true },
 };
-const lookName = () => LOOKS[localStorage.getItem("lb_look")] ? localStorage.getItem("lb_look") : "classic";
+// Comic shop is the chosen look (2026-12-10). The one-time switch below moves anyone who
+// tried another look during the trial onto it; the picker still offers the others.
+if (localStorage.getItem("lb_lookChosen") !== "comic") { localStorage.setItem("lb_look", "comic"); localStorage.setItem("lb_lookChosen", "comic"); }
+const lookName = () => LOOKS[localStorage.getItem("lb_look")] ? localStorage.getItem("lb_look") : "comic";
 const look = () => LOOKS[lookName()];
 function applyLook() {
   document.body.classList.toggle("theme-comic", !!look().comic);

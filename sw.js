@@ -1,5 +1,5 @@
-// Longbox service worker: keeps the app itself available offline. Comics are never cached here.
-const VERSION = 'longbox-202612101800';
+﻿// Longbox service worker: keeps the app itself available offline. Comics are never cached here.
+const VERSION = 'longbox-202612102000';
 const FILES = ['./', './index.html', './app.js', './lib/zip.js', './worker.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
