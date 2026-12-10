@@ -1064,27 +1064,56 @@ function hasPhrase(hay, phrase) {
   }
   return false;
 }
-// The shelves a step finds by itself (see the notes at the top of paths.js), each with the
-// issue ranges it covers there (null = the whole shelf)
-function autoParts(p, s) {
+// Does a step's name rule (m, not, from in paths.js) pick a folder? hay = the folder's name
+// as words, years = its "(2009-2011)" text, start = the year it starts (0 = unknown)
+function nameHits(s, hay, years, start) {
   const items = (s.m ?? [s.t]).map((x) => typeof x === "string" ? { w: x } : x);
-  const not = (s.not || []).map((w) => w.toLowerCase());
-  const pub = p.publisher.toLowerCase();
-  const parts = [];
+  if ((s.not || []).some((w) => hay.includes(w.toLowerCase()))) return [];
+  // an older series with the same name (Secret War 1984 vs 2004): skip folders that start
+  // more than 2 years before the step's era (a step's `from` overrides; 0 = no check)
+  if (s.from && start && start < s.from - 2) return [];
+  return items.filter((it) => {
+    if (it.y && !new RegExp(it.y).test(String(years || start || ""))) return false;
+    const ph = words(it.w);
+    return it.exact ? hay.join(" ") === ph.join(" ") : hasPhrase(hay, ph);
+  });
+}
+const yearsOf = (books) => { const ys = books.map((b) => b.p.yearFrom || b.p.year).filter((n) => n && isYear(n)); return ys.length ? Math.min(...ys) : 0; };
+const sectionStart = (sec) => sec.start ?? (sec.start = yearsOf(sec.books));
+
+// Sub-folders a step names, e.g. "06 - Batman & Robin" inside a Morrison folder:
+// sub-folder key -> step id (the first step in path order wins). Rebuilt when the library changes.
+function sectionClaims(p) {
+  if (p.claims?.of === lib.shelves) return p.claims.map;
+  const map = new Map(), pub = p.publisher.toLowerCase();
+  for (const s of p.steps) for (const sh of lib.shelves) {
+    if (sh.loose || sh.publisher.toLowerCase() !== pub) continue;
+    for (const sec of sh.sections) {
+      if (!sec.title || map.has(sec.key)) continue;
+      if (nameHits(s, sec.words || (sec.words = words(sec.title)), "", sectionStart(sec)).length) map.set(sec.key, s.id);
+    }
+  }
+  p.claims = { of: lib.shelves, map };
+  return map;
+}
+
+// What a step finds by itself (see the notes at the top of paths.js): a list of
+// { shelf, sections (null = all of it), ranges (issue ranges, null = all) }.
+// A shelf the step names counts, minus sub-folders another step names; a shelf it doesn't
+// name still gives it any sub-folders it names.
+function autoParts(p, s) {
+  const pub = p.publisher.toLowerCase(), claims = sectionClaims(p), parts = [];
   for (const sh of lib.shelves) {
     if (sh.loose || sh.publisher.toLowerCase() !== pub) continue;
-    const hay = sh.words || (sh.words = words(sh.title));
-    if (not.some((w) => hay.includes(w))) continue;
-    // an older series with the same name (Secret War 1984 vs 2004): skip shelves that start
-    // more than 2 years before the step's era (a step's `from` overrides; 0 = no check)
-    const shelfYear = shelfStart(sh);
-    if (s.from && shelfYear && shelfYear < s.from - 2) continue;
-    const hits = items.filter((it) => {
-      if (it.y && !new RegExp(it.y).test(String(sh.years || ""))) return false;
-      const ph = words(it.w);
-      return it.exact ? hay.join(" ") === ph.join(" ") : hasPhrase(hay, ph);
-    });
-    if (hits.length) parts.push({ shelf: sh, ranges: hits.every((it) => it.r) ? hits.map((it) => it.r) : null });
+    const hits = nameHits(s, sh.words || (sh.words = words(sh.title)), sh.years, shelfStart(sh));
+    if (hits.length) {
+      const keep = sh.sections.filter((sec) => !claims.has(sec.key) || claims.get(sec.key) === s.id);
+      if (!keep.length) continue;
+      parts.push({ shelf: sh, sections: keep.length === sh.sections.length ? null : keep, ranges: hits.every((it) => it.r) ? hits.map((it) => it.r) : null });
+    } else {
+      const mine = sh.sections.filter((sec) => claims.get(sec.key) === s.id);
+      if (mine.length) parts.push({ shelf: sh, sections: mine, ranges: null });
+    }
   }
   return parts;
 }
@@ -1093,19 +1122,16 @@ function autoParts(p, s) {
 // "Secret Wars 001 (1984).cbr" still counts as 1984). 0 = unknown.
 function shelfStart(sh) {
   if (sh.start != null) return sh.start;
-  let y = parseInt(sh.years, 10) || +(sh.title.match(/\b(19|20)\d\d\b/)?.[0] || 0);
-  if (!y) {
-    const ys = sh.books.map((b) => b.p.yearFrom || b.p.year).filter((n) => n && isYear(n));
-    y = ys.length ? Math.min(...ys) : 0;
-  }
-  return (sh.start = y);
+  return (sh.start = parseInt(sh.years, 10) || +(sh.title.match(/\b(19|20)\d\d\b/)?.[0] || 0) || yearsOf(sh.books));
 }
 const folderName = (sh) => sh.id.slice(sh.publisher.length + 1) || sh.title;
+// "Grant Morrison's Batman › Final Crisis" for a part that is only some sub-folders
+const partName = (x) => folderName(x.shelf) + (x.sections && x.sections.every((sec) => sec.title) ? ` › ${x.sections.map((sec) => sec.title).join(", ")}` : "");
 // shelves you linked by hand always count whole
 function stepParts(p, s) {
   const saved = localStorage.getItem(linkKey(p, s));
   if (saved != null) {
-    try { return JSON.parse(saved).map((id) => lib.shelves.find((x) => x.id === id)).filter(Boolean).map((shelf) => ({ shelf, ranges: null })); } catch { /* fall through */ }
+    try { return JSON.parse(saved).map((id) => lib.shelves.find((x) => x.id === id)).filter(Boolean).map((shelf) => ({ shelf, sections: null, ranges: null })); } catch { /* fall through */ }
   }
   return autoParts(p, s);
 }
@@ -1118,13 +1144,13 @@ function setLinks(p, s, ids) { localStorage.setItem(linkKey(p, s), JSON.stringif
 function stepState(p, s, depth = 0) {
   const parts = stepParts(p, s);
   const shelves = parts.map((x) => x.shelf);
-  const books = parts.flatMap((x) => x.shelf.books.filter((b) => inRanges(b, x.ranges)));
+  const books = parts.flatMap((x) => (x.sections ? x.sections.flatMap((sec) => sec.books) : x.shelf.books).filter((b) => inRanges(b, x.ranges)));
   const read = books.filter(isRead).length;
   const marked = localStorage.getItem(doneKey(p, s)) === "1";
   const run = s.in ? p.byId.get(s.in) : null;
   const coveredBy = run && depth < 3 && stepState(p, run, depth + 1).done ? run : null;
   const done = marked || (books.length > 0 && read === books.length) || !!coveredBy;
-  return { shelves, books, read, total: books.length, owned: books.length > 0, marked, coveredBy, done,
+  return { parts, shelves, books, read, total: books.length, owned: books.length > 0, marked, coveredBy, done,
     started: !done && (read > 0 || books.some(isStarted)), nextBook: books.find((b) => !isRead(b)) || null };
 }
 function pathSummary(p) {
@@ -1212,14 +1238,14 @@ function renderPath(p) {
 function openStep(p, s) {
   const st = stepState(p, s);
   if (st.shelves.length === 1) go({ v: "shelf", id: st.shelves[0].id });
-  else if (st.shelves.length > 1) openSheet(s.t, "Which shelf?", st.shelves.map((sh) => ({ label: folderName(sh), run: () => go({ v: "shelf", id: sh.id }) })));
+  else if (st.shelves.length > 1) openSheet(s.t, "Which shelf?", st.parts.map((x) => ({ label: partName(x), run: () => go({ v: "shelf", id: x.shelf.id }) })));
   else stepMenu(p, s);
 }
 function stepMenu(p, s) {
   const st = stepState(p, s);
   const unread = st.books.filter((b) => !isRead(b));
   openSheet(s.t, [TAGS[s.tag], stepStatus(p, s, st), isLinkedByHand(p, s) ? "linked by you" : ""].filter(Boolean).join(" · "), [
-    ...st.shelves.map((sh) => ({ label: `Open shelf: ${folderName(sh)}`, run: () => go({ v: "shelf", id: sh.id }) })),
+    ...st.parts.map((x) => ({ label: `Open shelf: ${partName(x)}`, run: () => go({ v: "shelf", id: x.shelf.id }) })),
     { label: st.shelves.length ? "Link a different shelf…" : "Link a shelf…", run: () => pickShelf(p, s, false) },
     st.shelves.length ? { label: "Add another shelf to this step…", run: () => pickShelf(p, s, true) } : null,
     isLinkedByHand(p, s) ? { label: "Go back to the automatic match", run: () => { localStorage.removeItem(linkKey(p, s)); refresh(); toast("Back to the automatic match."); } } : null,
