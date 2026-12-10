@@ -1056,36 +1056,44 @@ function hasPhrase(hay, phrase) {
   }
   return false;
 }
-// The shelves a step finds by itself (see the notes at the top of paths.js)
-function autoShelves(p, s) {
+// The shelves a step finds by itself (see the notes at the top of paths.js), each with the
+// issue ranges it covers there (null = the whole shelf)
+function autoParts(p, s) {
   const items = (s.m ?? [s.t]).map((x) => typeof x === "string" ? { w: x } : x);
   const not = (s.not || []).map((w) => w.toLowerCase());
   const pub = p.publisher.toLowerCase();
-  return lib.shelves.filter((sh) => {
-    if (sh.loose || sh.publisher.toLowerCase() !== pub) return false;
+  const parts = [];
+  for (const sh of lib.shelves) {
+    if (sh.loose || sh.publisher.toLowerCase() !== pub) continue;
     const hay = sh.words || (sh.words = words(sh.title));
-    if (not.some((w) => hay.includes(w))) return false;
-    return items.some((it) => {
+    if (not.some((w) => hay.includes(w))) continue;
+    const hits = items.filter((it) => {
       if (it.y && !new RegExp(it.y).test(String(sh.years || ""))) return false;
       const ph = words(it.w);
       return it.exact ? hay.join(" ") === ph.join(" ") : hasPhrase(hay, ph);
     });
-  });
+    if (hits.length) parts.push({ shelf: sh, ranges: hits.every((it) => it.r) ? hits.map((it) => it.r) : null });
+  }
+  return parts;
 }
-function stepShelves(p, s) {
+// shelves you linked by hand always count whole
+function stepParts(p, s) {
   const saved = localStorage.getItem(linkKey(p, s));
   if (saved != null) {
-    try { return JSON.parse(saved).map((id) => lib.shelves.find((x) => x.id === id)).filter(Boolean); } catch { /* fall through */ }
+    try { return JSON.parse(saved).map((id) => lib.shelves.find((x) => x.id === id)).filter(Boolean).map((shelf) => ({ shelf, ranges: null })); } catch { /* fall through */ }
   }
-  return autoShelves(p, s);
+  return autoParts(p, s);
 }
+const stepShelves = (p, s) => stepParts(p, s).map((x) => x.shelf);
+const inRanges = (b, ranges) => !ranges || (b.p.issue != null && ranges.some(([from, to]) => b.p.issue >= from && b.p.issue <= to));
 function setLinks(p, s, ids) { localStorage.setItem(linkKey(p, s), JSON.stringify(ids)); }
 
 // Where a step stands. A step is done when every comic on its shelves is read, when you
 // marked it done, or (for an event told inside a run) when that run is done.
 function stepState(p, s, depth = 0) {
-  const shelves = stepShelves(p, s);
-  const books = shelves.flatMap((x) => x.books);
+  const parts = stepParts(p, s);
+  const shelves = parts.map((x) => x.shelf);
+  const books = parts.flatMap((x) => x.shelf.books.filter((b) => inRanges(b, x.ranges)));
   const read = books.filter(isRead).length;
   const marked = localStorage.getItem(doneKey(p, s)) === "1";
   const run = s.in ? p.byId.get(s.in) : null;
