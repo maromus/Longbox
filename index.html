@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Barlow:wght@400;500;600;700&family=Permanent+Marker&display=swap" rel="stylesheet">
 <style>
 /* VOICE: a comic shop's back room — loud covers, quiet furniture.
    IDEA: longboxes and shelves; your covers are the picture.
@@ -50,7 +50,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
   <button class="logo" id="home" aria-label="Longbox home">Longbox</button>
   <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.5-4.5"/></svg><input id="q" type="search" placeholder="Search titles, series, shelves" aria-label="Search"></label>
   <button class="iconbtn" id="menuBtn" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
-  <div class="menu" id="menu" hidden><button id="mRescan">Rescan for new comics</button><button id="mMissing">Missing issues</button><button id="mBackup">Back up reading history</button><button id="mRestore">Restore from a backup</button><button id="mFolder">Choose a different folder</button></div>
+  <div class="menu" id="menu" hidden><button id="mRescan">Rescan for new comics</button><button id="mLook">Change the look</button><button id="mMissing">Missing issues</button><button id="mBackup">Back up reading history</button><button id="mRestore">Restore from a backup</button><button id="mFolder">Choose a different folder</button></div>
 <input type="file" id="restoreFile" accept="application/json,.json" hidden>
 </header>
 <div class="note" id="note" hidden><span id="noteText"></span><button class="btn" id="noteBtn" hidden></button></div>
@@ -233,9 +233,82 @@ body.reading{overflow:hidden}
 /* view changes cross-fade */
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.18s}
 </style>
+
+<style>
+/* ================= Look: Comic shop (body.theme-comic) ================= */
+.theme-comic{--ink-line:#050407}
+body.theme-comic{background:radial-gradient(rgba(255,255,255,.045) 1.1px,transparent 1.6px) 0 0/7px 7px,var(--bg)}
+/* section headings as skewed caption boxes */
+.theme-comic .h{display:inline-block;font-family:Bangers,Anton,Impact,sans-serif;font-weight:400;letter-spacing:.05em;font-size:clamp(24px,3vw,32px);background:var(--yel);color:#121015;padding:3px 16px 0;margin-bottom:16px;border:3px solid var(--ink-line);box-shadow:4px 4px 0 var(--red);transform:skew(-8deg) rotate(-1deg)}
+.theme-comic .pub{font-family:Bangers,Anton,sans-serif;letter-spacing:.04em;-webkit-text-stroke:2px var(--ink-line);paint-order:stroke fill}
+.theme-comic .pubhead{border-bottom:4px solid var(--red)}
+/* covers: inked borders, hard shadows, a slight tilt that springs on press */
+.theme-comic .bk .cv,.theme-comic .stack .cv{border:3px solid var(--ink-line);box-shadow:5px 5px 0 #000}
+.theme-comic .bk .cv{transition:transform .2s cubic-bezier(.3,1.6,.5,1)}
+.theme-comic .row .bk:nth-child(odd) .cv{transform:rotate(-1.2deg)}
+.theme-comic .row .bk:nth-child(even) .cv{transform:rotate(1deg)}
+.theme-comic .bk:hover .cv,.theme-comic .bk:focus-visible .cv{transform:rotate(-2.5deg) translateY(-4px) scale(1.03)}
+.theme-comic .bk:active .cv{transform:scale(.97)}
+.theme-comic .bk .cap{font-family:Bangers,Anton,sans-serif;font-weight:400;letter-spacing:.04em;font-size:19px;line-height:1.15}
+/* progress line as a little speech bubble */
+.theme-comic .bk .sub{display:inline-block;position:relative;margin-top:7px;background:var(--ink);color:#121015;font-weight:700;font-size:12px;line-height:1.5;padding:1px 9px;border-radius:10px;border:2px solid var(--ink-line)}
+.theme-comic .bk .sub::before{content:"";position:absolute;left:10px;top:-7px;border:5px solid transparent;border-bottom-color:var(--ink)}
+/* NEW: a red starburst */
+.theme-comic .cv .nw{left:auto;bottom:auto;right:5px;top:5px;width:44px;height:44px;padding:0;display:grid;place-items:center;background:var(--red);color:#fff;font-family:Bangers,sans-serif;font-weight:400;font-size:15px;letter-spacing:.05em;border-radius:0;transform:rotate(12deg);clip-path:polygon(50% 0,61% 18%,82% 8%,79% 30%,100% 36%,84% 52%,98% 70%,76% 72%,78% 94%,58% 82%,46% 100%,38% 80%,16% 92%,20% 70%,0 62%,16% 48%,4% 28%,26% 28%,24% 6%,42% 18%)}
+.theme-comic .nw.inline{font-family:Bangers,sans-serif;font-weight:400;letter-spacing:.05em;font-size:14px;background:var(--red);color:#fff;transform:rotate(-3deg)}
+/* buttons, chips, meters */
+.theme-comic .btn{border:3px solid var(--ink-line);font-family:Bangers,Anton,sans-serif;font-weight:400;letter-spacing:.06em;font-size:21px;padding-top:8px}
+.theme-comic .chip{border:2px solid var(--ink-line);border-radius:3px;box-shadow:3px 3px 0 #000;font-family:Bangers,sans-serif;font-weight:400;letter-spacing:.06em;font-size:17px}
+.theme-comic .chip.on{background:var(--yel);color:#121015}
+.theme-comic .meter{height:10px;border-radius:0;border:2px solid var(--ink-line);background:#2d2932}
+.theme-comic .meter i{background:repeating-linear-gradient(-45deg,var(--yel) 0 6px,#e0b020 6px 12px)}
+/* hero: inked edge and halftone shading */
+.theme-comic .hero{border-bottom:5px solid var(--ink-line);box-shadow:0 3px 0 var(--red)}
+.theme-comic .hero::after{background:radial-gradient(rgba(0,0,0,.4) 1.2px,transparent 1.9px) 0 0/6px 6px,linear-gradient(180deg,rgba(18,16,21,.15),var(--bg) 96%)}
+.theme-comic .hero h1{font-family:Bangers,Anton,sans-serif;letter-spacing:.04em;-webkit-text-stroke:2px var(--ink-line);paint-order:stroke fill;text-shadow:4px 4px 0 var(--red)}
+.theme-comic .eyebrow{display:inline-block;background:var(--yel);color:#121015;padding:2px 10px;border:2px solid var(--ink-line);transform:skew(-8deg)}
+.theme-comic .hh-cover .cv{border-width:4px;box-shadow:8px 8px 0 #000;transform:rotate(-3deg)}
+/* stats as comic panels with narration captions */
+.theme-comic .stat{position:relative;padding-top:32px;border:3px solid var(--ink-line);border-radius:0;box-shadow:5px 5px 0 #000;background:radial-gradient(rgba(255,255,255,.06) 1px,transparent 1.5px) 0 0/6px 6px,var(--card)}
+.theme-comic .stat:nth-child(odd){transform:rotate(-.8deg)}.theme-comic .stat:nth-child(even){transform:rotate(.7deg)}
+.theme-comic .stat b{order:2;font-family:Bangers,Anton,sans-serif;font-size:50px;letter-spacing:.03em;-webkit-text-stroke:2px var(--ink-line);paint-order:stroke fill;text-shadow:3px 3px 0 var(--red)}
+.theme-comic .stat>span:first-of-type{position:absolute;top:-3px;left:-3px;background:var(--yel);color:#121015;border:3px solid var(--ink-line);padding:1px 9px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.theme-comic .stat .meter{order:3}
+.theme-comic .sh-t{font-family:Bangers,Anton,sans-serif;letter-spacing:.04em;font-size:25px}
+
+/* ================= Look: Longboxes (body.theme-boxes) ================= */
+.theme-boxes{--kraft:#a9845a;--kraft-dark:#5e4529;--kraft-light:#cba776;--label:#eee6d3}
+.box-band{padding-top:26px}
+.lbox{position:relative;isolation:isolate}
+/* the box's back wall: dark cardboard, starting below where the covers stick up */
+.lbox::before{content:"";position:absolute;left:0;right:0;top:96px;bottom:20px;z-index:0;border-radius:6px 6px 0 0;background:linear-gradient(180deg,#3b2b19,#1d150d);box-shadow:inset 0 14px 22px rgba(0,0,0,.75);border-top:6px solid var(--kraft-dark)}
+.lbox-row{position:relative;z-index:1;display:flex;gap:6px;overflow-x:auto;padding:0 22px 64px;scroll-snap-type:x proximity;scrollbar-width:thin}
+/* each shelf is a divider card; its first covers stick up out of the box behind it */
+.file{position:relative;flex:none;width:184px;height:270px;background:none;border:0;padding:0;text-align:left;scroll-snap-align:start}
+.file-covers{position:absolute;left:14px;top:0;width:150px;height:200px}
+.file-covers .cv{position:absolute;top:calc(var(--i) * 12px);left:calc(var(--i) * 13px);width:118px;transform:rotate(calc(var(--i) * 2.5deg - 2deg));transition:transform .2s cubic-bezier(.3,1.6,.5,1)}
+.file:hover .file-covers .cv,.file:focus-visible .file-covers .cv{transform:translateY(-10px) rotate(calc(var(--i) * 2.5deg - 3deg))}
+.file:active .file-covers .cv{transform:translateY(-4px)}
+.file-card{position:absolute;left:0;right:0;bottom:0;height:150px;display:flex;flex-direction:column;gap:5px;padding:0 12px 60px;border-radius:3px 3px 0 0;background:repeating-linear-gradient(90deg,rgba(0,0,0,.035) 0 2px,transparent 2px 7px),linear-gradient(180deg,var(--kraft-light),var(--kraft));box-shadow:0 -4px 10px rgba(0,0,0,.45);color:#2a1d0f}
+.file-tab{align-self:flex-start;max-width:100%;margin-top:-30px;padding:6px 12px 4px;border-radius:7px 7px 0 0;background:var(--kraft-light);border-top:4px solid rgb(var(--tint));font-family:"Permanent Marker",cursive;font-size:16px;line-height:1.15;color:#1c130a;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.file-meta{font-size:13px;font-weight:700;color:#3d2b17}
+.file .meter{max-width:none;background:rgba(0,0,0,.25)}
+.theme-comic .file .meter{border-color:#2a1d0f}
+/* the box front: corrugated cardboard with hand-holds and a label */
+.lbox-front{position:relative;z-index:2;margin-top:-84px;height:104px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 4%;border-radius:4px 4px 8px 8px;pointer-events:none;
+  background:repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 3px,transparent 3px 9px),linear-gradient(180deg,var(--kraft-light) 0,var(--kraft) 30%,#8d6b45);box-shadow:0 -10px 18px rgba(0,0,0,.55),inset 0 3px 0 rgba(255,255,255,.18),0 10px 24px rgba(0,0,0,.5)}
+.lbox-hand{flex:none;width:clamp(44px,8vw,80px);height:18px;border-radius:9px;background:#120c07;box-shadow:inset 0 4px 5px #000}
+.lbox-label{flex:0 1 420px;min-width:0;padding:8px 18px 6px;background:var(--label);color:#1c130a;border-radius:3px;transform:rotate(-1.2deg);box-shadow:2px 3px 6px rgba(0,0,0,.35);text-align:center}
+.lbox-pub{font-family:"Permanent Marker",cursive;font-weight:400;font-size:clamp(28px,4.5vw,40px);line-height:1;color:#1c130a;text-shadow:none;-webkit-text-stroke:0}
+.lbox-label p{margin:2px 0 0;font-size:13px;font-weight:700;color:#5a4630}
+@media(max-width:600px){.file{width:156px;height:250px}.file-covers .cv{width:104px}.lbox-front{height:92px;margin-top:-80px}.lbox-label{padding:6px 10px 4px}}
+/* bagged and boarded: a plastic sheen and a clear edge around covers */
+.theme-boxes .bk .cv::after,.theme-boxes .file-covers .cv::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,rgba(255,255,255,.24) 0,rgba(255,255,255,.05) 28%,transparent 52%,rgba(255,255,255,.08) 78%,transparent)}
+.theme-boxes .row .bk .cv,.theme-boxes .file-covers .cv,.theme-boxes .hh-cover .cv{box-shadow:0 0 0 4px rgba(220,232,255,.07),0 0 0 5px rgba(220,232,255,.25),6px 6px 0 #000}
+</style>
 <div id="sheet" hidden><div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><h2 id="sheetTitle"></h2><p id="sheetSub"></p><div id="sheetActs"></div><button id="sheetCancel">Cancel</button></div></div>
 <div id="toast" hidden role="status"><span id="toastText"></span><button id="toastUndo">Undo</button></div>
 <script src="lib/zip.js?v=202612101400"></script>
-<script src="app.js?v=202612101600"></script>
+<script src="app.js?v=202612101800"></script>
 </body>
 </html>

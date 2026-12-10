@@ -848,7 +848,9 @@ function renderHome() {
     const shown = all.filter((s) => shelfFilter === "all" || shelfState(s) === shelfFilter);
     if (!shown.length) continue;
     const count = all.reduce((n, s) => n + s.books.length, 0);
-    html += `<section class="band pubband"><div class="pubhead"><h2 class="pub">${esc(pub)}</h2><p>${plural(all.length, "shelf", "shelves")} · ${plural(count, "comic", "comics")}</p></div><div class="shelves">${shown.map(shelfCard).join("")}</div></section>`;
+    const counts = `${plural(all.length, "shelf", "shelves")} · ${plural(count, "comic", "comics")}`;
+    if (look().boxes) html += longbox(pub, counts, shown);
+    else html += `<section class="band pubband"><div class="pubhead"><h2 class="pub">${esc(pub)}</h2><p>${counts}</p></div><div class="shelves">${shown.map(shelfCard).join("")}</div></section>`;
   }
   if (lib.shelves.length && !lib.shelves.some((s) => shelfFilter === "all" || shelfState(s) === shelfFilter))
     html += `<section class="band"><p class="empty">No shelves are “${esc(SHELF_FILTERS.find((f) => f[0] === shelfFilter)[1].toLowerCase())}” yet.</p></section>`;
@@ -866,6 +868,50 @@ function shelfCard(s) {
     <span class="sh-m">${esc([s.years, plural(st.total, "comic", "comics")].filter(Boolean).join(" · "))}</span>
     <span class="meter" aria-label="${st.read} of ${st.total} read"><i style="width:${pct}%"></i></span>
     <span class="sh-m">${st.read === st.total ? "finished" : st.read ? `${st.read} of ${st.total} read` : st.started ? "started" : "not started"}</span></button>`;
+}
+
+// ---- Looks: Classic, Comic shop, Comic shop + Longboxes ----
+// Comic shop is styling only (body class theme-comic). Longboxes also changes how the
+// home page draws publishers: each publisher is a cardboard box, each shelf a divider
+// card with its first covers sticking up out of the box.
+const LOOKS = {
+  classic: { label: "Classic", note: "The original look." },
+  comic: { label: "Comic shop", note: "Halftone dots, ink outlines, burst badges.", comic: true },
+  boxes: { label: "Comic shop + Longboxes", note: "Shelves become dividers in cardboard longboxes.", comic: true, boxes: true },
+};
+const lookName = () => LOOKS[localStorage.getItem("lb_look")] ? localStorage.getItem("lb_look") : "classic";
+const look = () => LOOKS[lookName()];
+function applyLook() {
+  document.body.classList.toggle("theme-comic", !!look().comic);
+  document.body.classList.toggle("theme-boxes", !!look().boxes);
+}
+function lookMenu() {
+  openSheet("Change the look", "Try each one: it only changes how Longbox looks.", Object.entries(LOOKS).map(([k, l]) => ({
+    label: `${k === lookName() ? "✓ " : ""}${l.label}: ${l.note}`,
+    run: () => { localStorage.setItem("lb_look", k); applyLook(); refresh(); toast(`Look: ${l.label}.`); },
+  })));
+}
+
+const BOX_PEEK = 3;           // covers sticking up behind each divider
+function longbox(pub, counts, shelves) {
+  return `<section class="band box-band"><div class="lbox">
+    <div class="lbox-row">${shelves.map(boxDivider).join("")}</div>
+    <div class="lbox-front"><span class="lbox-hand" aria-hidden="true"></span>
+      <div class="lbox-label"><h2 class="lbox-pub">${esc(pub)}</h2><p>${counts}</p></div>
+      <span class="lbox-hand" aria-hidden="true"></span></div>
+  </div></section>`;
+}
+function boxDivider(s) {
+  const st = shelfStats(s), pct = Math.round(st.read / st.total * 100);
+  const fresh = s.books.filter((b) => isNew(b) && !isRead(b)).length;
+  const peek = s.books.slice(0, BOX_PEEK);
+  return `<button class="shelf file" data-shelf="${esc(s.id)}" data-tint="${esc(s.books[0].key)}"${tintStyle(s.books[0].key)}>
+    <span class="file-covers">${peek.map((b, i) => `<span class="cv" data-k="${esc(b.key)}" style="--i:${i}"><span class="fb">${esc(b.p.label)}</span></span>`).reverse().join("")}</span>
+    <span class="file-card"><span class="file-tab">${esc(s.title)}</span>
+      <span class="file-meta">${esc([s.years, plural(st.total, "comic", "comics")].filter(Boolean).join(" · "))}</span>
+      <span class="meter" aria-label="${st.read} of ${st.total} read"><i style="width:${pct}%"></i></span>
+      <span class="file-meta">${st.read === st.total ? "finished" : st.read ? `${st.read} of ${st.total} read` : st.started ? "started" : "not started"}${fresh ? ` <span class="nw inline">${fresh} new</span>` : ""}</span>
+    </span></button>`;
 }
 
 const hideRead = () => localStorage.getItem("lb_hideRead") === "on";
@@ -1058,6 +1104,7 @@ function setupLongPress() {
   const target = (ev) => ev.target.closest(".bk, .shelf");
   const fire = (el) => {
     fired = true;
+    setTimeout(() => { fired = false; }, 800);   // only the click that ends this press is ignored
     navigator.vibrate?.(12);
     if (el.classList.contains("shelf")) { const s = lib.shelves.find((x) => x.id === el.dataset.shelf); if (s) shelfMenu(s); }
     else { const e = lib.byKey.get(el.dataset.k); if (e) bookMenu(e); }
@@ -1481,6 +1528,7 @@ async function importBackup(file) {
   await db.set("kv", "activity", activity);
   R.spread = localStorage.getItem("lb_spread") !== "off";
   shelfFilter = localStorage.getItem("lb_shelfFilter") || "all";
+  applyLook();
   render();
   toast(`Restored: ${plural(n, "book", "books")} updated.`);
 }
@@ -1516,6 +1564,8 @@ async function start() {
   $("#mRescan").onclick = async () => { menu.hidden = true; (await ensurePermission()) ? rescan(false) : reconnect(); };
   $("#mFolder").onclick = () => { menu.hidden = true; chooseFolder(); };
   $("#mMissing").onclick = () => { menu.hidden = true; go({ v: "missing" }); };
+  $("#mLook").onclick = () => { menu.hidden = true; lookMenu(); };
+  applyLook();
   $("#mBackup").onclick = () => { menu.hidden = true; exportBackup(); };
   $("#mRestore").onclick = () => { menu.hidden = true; $("#restoreFile").click(); };
   $("#restoreFile").onchange = (ev) => { const f = ev.target.files[0]; ev.target.value = ""; if (f) importBackup(f); };
