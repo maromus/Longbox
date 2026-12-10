@@ -244,7 +244,7 @@ const db = (() => {
 const rar = (() => {
   let worker, nextId = 0;
   const jobs = new Map();
-  const get = () => worker || (worker = new Worker(new URL("./worker.js", document.baseURI)), worker.onmessage = (ev) => {
+  const get = () => worker || (worker = new Worker(new URL("./worker.js?v=202612111500", document.baseURI)), worker.onmessage = (ev) => {
     const m = ev.data, job = jobs.get(m.id);
     if (!job) return;
     if (m.buf) job.onFile?.(m.name, m.buf);
@@ -624,9 +624,12 @@ function rememberColor(key, rgb) {
   document.querySelectorAll(`[data-tint="${CSS.escape(key)}"]`).forEach((el) => el.style.setProperty("--tint", rgb));
 }
 
+// Saved covers: "cm:" = one you picked in the reader (always wins). RAR covers moved to "c3:"
+// on 2026-12-11, when the quick-cover rule was fixed, so any page picked by the old rule is redone.
+const coverKey = (e) => (/\.(cbr|rar)$/i.test(e.name) ? "c3:" : "c2:") + e.key;
 async function savedCover(e) {
   if (coverUrls.has(e.key)) return coverUrls.get(e.key);
-  const blob = await db.get("covers", "c2:" + e.key);
+  const blob = (await db.get("covers", "cm:" + e.key)) || (await db.get("covers", coverKey(e)));
   if (!blob) return null;
   const url = URL.createObjectURL(blob);
   coverUrls.set(e.key, url);
@@ -644,15 +647,17 @@ async function makeCover(e) {
     catch (err) { if (!/no-quick-cover/.test(err.message)) throw err; }
   }
   if (!page) {
-    const book = await openBook(e);
+    let book = await openBook(e);
     try {
       await book.ready.catch(() => {});
+      // the page map stopped partway: its page list is incomplete, so unpack the RAR the other way
+      if (book.complete === false) { book.close(); book = await openRarWhole(e, file); }
       if (!book.pages.length) throw new Error("no pages");
       page = await book.getPage(coverIndex(book.pages));
     } finally { book.close(); }
   }
   const small = await shrink(page, 360);
-  await db.set("covers", "c2:" + e.key, small);
+  await db.set("covers", coverKey(e), small);
   const url = URL.createObjectURL(small);
   coverUrls.set(e.key, url);
   blobColor(small).then((c) => c && rememberColor(e.key, c)).catch(() => {});
@@ -1820,6 +1825,21 @@ async function start() {
     if (s) localStorage.setItem("lb_rtl:" + s.id, R.rtl ? "on" : "off");
     rd.classList.toggle("rtl", R.rtl);
     $("#rdDir").textContent = R.rtl ? "Right to left" : "Left to right";
+  };
+  // the page on screen becomes this comic's cover
+  $("#rdCover").onclick = async () => {
+    const e = R.e;
+    if (!e || !R.book) return;
+    try {
+      const small = await shrink(await R.book.getPage(R.i), 360);
+      await db.set("covers", "cm:" + e.key, small);
+      const old = coverUrls.get(e.key);
+      const url = URL.createObjectURL(small);
+      coverUrls.set(e.key, url);
+      if (old) URL.revokeObjectURL(old);
+      blobColor(small).then((c) => c && rememberColor(e.key, c)).catch(() => {});
+      toast(`Page ${R.i + 1} is now the cover of ${e.p.label}.`);
+    } catch { toast("Couldn’t use that page as the cover."); }
   };
   $("#rdPagesBtn").onclick = openGrid;
   $("#rdGrid").addEventListener("click", (ev) => {
