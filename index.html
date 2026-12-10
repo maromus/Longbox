@@ -275,6 +275,80 @@ body.theme-comic{background:radial-gradient(rgba(255,255,255,.045) 1.1px,transpa
 .theme-comic .stat>span:first-of-type{position:absolute;top:-3px;left:-3px;background:var(--yel);color:#121015;border:3px solid var(--ink-line);padding:1px 9px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
 .theme-comic .stat .meter{order:3}
 .theme-comic .sh-t{font-family:Bangers,Anton,sans-serif;letter-spacing:.04em;font-size:25px}
+/* grid tiles tilt like the rows */
+.theme-comic .grid .bk:nth-child(odd) .cv{transform:rotate(-.8deg)}
+.theme-comic .grid .bk:nth-child(even) .cv{transform:rotate(.7deg)}
+.theme-comic .grid .bk:hover .cv,.theme-comic .grid .bk:focus-visible .cv{transform:rotate(-2deg) translateY(-4px) scale(1.03)}
+.theme-comic .cv .ord{font-family:Bangers,sans-serif;font-weight:400;font-size:16px;letter-spacing:.04em;border:2px solid var(--ink-line)}
+.theme-comic .cv .kb{font-family:Bangers,sans-serif;font-weight:400;font-size:14px;letter-spacing:.05em;border-top:2px solid var(--ink-line);border-left:2px solid var(--ink-line)}
+.theme-comic .cv .tick{border:2px solid var(--ink-line)}
+.theme-comic .cv .pg{height:8px;border-top:2px solid var(--ink-line)}
+
+/* top bar, menu, notes */
+.theme-comic .bar{background:rgba(18,16,21,.95);border-bottom:4px solid var(--ink-line);box-shadow:0 3px 0 var(--red)}
+.theme-comic .logo{font-family:Bangers,Anton,sans-serif;letter-spacing:.05em;font-size:32px;-webkit-text-stroke:1.5px var(--ink-line);paint-order:stroke fill;transform:rotate(-2deg)}
+.theme-comic .search input{border:3px solid var(--ink-line);box-shadow:3px 3px 0 #000}
+.theme-comic .iconbtn{border:3px solid var(--ink-line);box-shadow:3px 3px 0 #000}
+.theme-comic .menu{border:3px solid var(--ink-line);border-radius:0;box-shadow:6px 6px 0 #000;background:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1.5px) 0 0/6px 6px,var(--card)}
+.theme-comic .menu button{font-weight:700}
+.theme-comic .menu button:hover,.theme-comic .menu button:focus-visible{background:var(--yel);color:#121015}
+.theme-comic .note{border:3px solid var(--ink-line);border-radius:0;box-shadow:4px 4px 0 var(--red)}
+.theme-comic .note .btn{font-size:17px;border-width:2px}
+.theme-comic .link{font-family:Bangers,sans-serif;font-weight:400;letter-spacing:.05em;font-size:1.1em;text-decoration:none;border-bottom:2px solid var(--red)}
+
+/* long-press sheet: a comic panel sliding up */
+.theme-comic .sheet-box{border:4px solid var(--ink-line);border-bottom:0;border-radius:0;box-shadow:0 -4px 0 var(--red);background:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1.5px) 0 0/6px 6px,var(--card)}
+.theme-comic .sheet-box h2{font-family:Bangers,Anton,sans-serif;letter-spacing:.04em;font-size:30px;-webkit-text-stroke:1.5px var(--ink-line);paint-order:stroke fill;text-shadow:3px 3px 0 var(--red)}
+.theme-comic .sheet-box p{display:inline-block;background:var(--yel);color:#121015;font-weight:800;font-size:12px;letter-spacing:.05em;text-transform:uppercase;padding:1px 8px;border:2px solid var(--ink-line);margin-left:6px}
+.theme-comic .sheet-act{font-weight:700;border-radius:0}
+.theme-comic .sheet-act:hover,.theme-comic .sheet-act:focus-visible{background:var(--yel);color:#121015}
+.theme-comic .sheet-act.danger:hover,.theme-comic .sheet-act.danger:focus-visible{background:var(--red);color:#fff}
+.theme-comic #sheetCancel{font-family:Bangers,sans-serif;font-weight:400;letter-spacing:.06em;font-size:19px;border:3px solid var(--ink-line);border-radius:0;box-shadow:3px 3px 0 #000;background:var(--card)}
+
+/* toast: a speech bubble */
+.theme-comic #toast{border:3px solid var(--ink-line);border-radius:22px;box-shadow:4px 4px 0 #000;padding-left:20px}
+.theme-comic #toast::after{content:"";position:absolute;left:34px;bottom:-14px;border:8px solid transparent;border-top-color:var(--ink);border-left-color:var(--ink);filter:drop-shadow(0 3px 0 var(--ink-line))}
+.theme-comic #toastUndo{font-family:Bangers,sans-serif;font-weight:400;letter-spacing:.06em;font-size:17px;border-radius:14px}
+
+/* shelf page */
+.theme-comic .back{font-family:Bangers,sans-serif;font-weight:400;letter-spacing:.06em;font-size:18px;border:2px solid var(--ink-line);border-radius:3px;background:var(--ink);color:#121015;box-shadow:3px 3px 0 #000;backdrop-filter:none}
+.theme-comic .back:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #000}
+.theme-comic .hero-m{font-weight:700}
+.theme-comic .sech{font-family:Bangers,Anton,sans-serif;letter-spacing:.05em;font-size:clamp(24px,3vw,30px)}
+.theme-comic .sech .step{font-family:Bangers,sans-serif;font-weight:400;font-size:19px;min-width:38px;height:38px;border:3px solid var(--ink-line);box-shadow:2px 2px 0 #000;transform:rotate(-6deg)}
+.theme-comic .sech .crumb{font-family:Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.theme-comic .gaps summary{font-family:Bangers,sans-serif;letter-spacing:.06em;font-size:19px}
+.theme-comic .gaps ul{margin-top:8px;padding:10px 14px 10px 30px;background:var(--ink);color:#121015;font-weight:600;border:3px solid var(--ink-line);box-shadow:4px 4px 0 #000;max-width:640px}
+.theme-comic .empty{font-weight:600}
+
+/* missing issues */
+.theme-comic .miss{border:3px solid var(--ink-line);border-radius:0;box-shadow:5px 5px 0 #000;background:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1.5px) 0 0/6px 6px,var(--card)}
+.theme-comic .miss .link{font-size:21px;color:var(--yel)}
+.theme-comic .pub.small{-webkit-text-stroke:1.5px var(--ink-line)}
+
+/* welcome */
+.theme-comic .w-text h1{font-family:Bangers,Anton,sans-serif;letter-spacing:.04em;font-size:clamp(40px,7vw,64px);-webkit-text-stroke:2px var(--ink-line);paint-order:stroke fill;text-shadow:4px 4px 0 var(--red)}
+.theme-comic .w-art span{border:3px solid var(--ink-line);box-shadow:6px 6px 0 #000}
+
+/* reader controls */
+.theme-comic .hudt,.theme-comic .hudb{background:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1.5px) 0 0/6px 6px,rgba(18,16,21,.95)}
+.theme-comic .hudt{border-bottom:4px solid var(--ink-line);box-shadow:0 3px 0 var(--red)}
+.theme-comic .hudb{border-top:4px solid var(--ink-line);box-shadow:0 -3px 0 var(--red)}
+.theme-comic .hudt b{font-family:Bangers,Anton,sans-serif;font-weight:400;letter-spacing:.05em;font-size:25px}
+.theme-comic .hb{font-family:Bangers,sans-serif;font-weight:400;letter-spacing:.06em;font-size:17px;border:2px solid var(--ink-line);border-radius:3px;background:var(--card);box-shadow:3px 3px 0 #000}
+.theme-comic .hb:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #000}
+.theme-comic #rdPage{font-family:Bangers,sans-serif;font-weight:400;letter-spacing:.08em;font-size:21px}
+/* "The end" as a final panel */
+.theme-comic #rdEnd .box{padding:30px 26px;background:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1.5px) 0 0/6px 6px,var(--card);border:4px solid var(--ink-line);box-shadow:8px 8px 0 var(--red);transform:rotate(-1deg)}
+.theme-comic #rdEnd h2{font-family:Bangers,Anton,sans-serif;font-size:clamp(48px,8vw,68px);letter-spacing:.05em;-webkit-text-stroke:2px var(--ink-line);paint-order:stroke fill}
+.theme-comic #rdEnd p{font-weight:600}
+/* page grid */
+.theme-comic #rdGrid{background:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1.5px) 0 0/6px 6px,rgba(18,16,21,.98)}
+.theme-comic .grid-head{background:rgba(18,16,21,.98);border-bottom:4px solid var(--ink-line);box-shadow:0 3px 0 var(--red);margin-bottom:14px}
+.theme-comic .grid-head b{font-family:Bangers,Anton,sans-serif;letter-spacing:.05em;font-size:28px;color:var(--yel);-webkit-text-stroke:1.5px var(--ink-line);paint-order:stroke fill}
+.theme-comic .pthumb{border:3px solid var(--ink-line);border-radius:0;box-shadow:4px 4px 0 #000}
+.theme-comic .pthumb.here{border-color:var(--ink-line);outline:3px solid var(--yel);outline-offset:2px}
+.theme-comic .pthumb span{font-family:Bangers,sans-serif;letter-spacing:.05em;font-size:14px;background:var(--yel);color:#121015;border:2px solid var(--ink-line);border-radius:0}
 
 /* ================= Look: Longboxes (body.theme-boxes) ================= */
 .theme-boxes{--kraft:#a9845a;--kraft-dark:#5e4529;--kraft-light:#cba776;--label:#eee6d3}
@@ -309,6 +383,6 @@ body.theme-comic{background:radial-gradient(rgba(255,255,255,.045) 1.1px,transpa
 <div id="sheet" hidden><div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><h2 id="sheetTitle"></h2><p id="sheetSub"></p><div id="sheetActs"></div><button id="sheetCancel">Cancel</button></div></div>
 <div id="toast" hidden role="status"><span id="toastText"></span><button id="toastUndo">Undo</button></div>
 <script src="lib/zip.js?v=202612101400"></script>
-<script src="app.js?v=202612102000"></script>
+<script src="app.js?v=202612102200"></script>
 </body>
 </html>
