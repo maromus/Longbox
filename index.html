@@ -130,10 +130,9 @@ body.reading{overflow:hidden}
 #rd[data-fit=page] #rdPages{position:absolute;inset:0}
 #rd.rtl #rdPages{flex-direction:row-reverse}
 #rd.rtl #rdSlider{direction:rtl}
-#rdPages.turn-next{animation:turnNext .18s ease-out}#rdPages.turn-prev{animation:turnPrev .18s ease-out}
-#rd.rtl #rdPages.turn-next{animation-name:turnPrev}#rd.rtl #rdPages.turn-prev{animation-name:turnNext}
-@keyframes turnNext{from{opacity:.35;transform:translateX(3%)}to{opacity:1;transform:none}}
-@keyframes turnPrev{from{opacity:.35;transform:translateX(-3%)}to{opacity:1;transform:none}}
+#rd[data-fit=page] #rdPages{background:#000}
+/* the outgoing pages during a turn (a copy made by app.js) */
+.rd-old{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
 #rdStage img{display:block;max-width:100%;max-height:100dvh;object-fit:contain;-webkit-user-drag:none}
 #rd.two #rdStage img{max-width:50%}
 #rdStage img[hidden]{display:none}
@@ -237,6 +236,6 @@ body.reading{overflow:hidden}
 <div id="sheet" hidden><div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><h2 id="sheetTitle"></h2><p id="sheetSub"></p><div id="sheetActs"></div><button id="sheetCancel">Cancel</button></div></div>
 <div id="toast" hidden role="status"><span id="toastText"></span><button id="toastUndo">Undo</button></div>
 <script src="lib/zip.js?v=202612101400"></script>
-<script src="app.js?v=202612101400"></script>
+<script src="app.js?v=202612101600"></script>
 </body>
 </html>

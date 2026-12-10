@@ -1124,8 +1124,8 @@ async function openReader(e, { replace = false } = {}) {
   $("#rdTitle").textContent = e.p.label;
   $("#rdShelf").textContent = e.shelf ? e.shelf.title : "";
   $("#rdEnd").hidden = true;
-  $("#rdA").removeAttribute("src");
-  $("#rdB").hidden = true;
+  finishTurn();
+  pagesEl.replaceChildren();
   $("#rdPage").textContent = "Opening…";
   $("#rdDir").textContent = R.rtl ? "Right to left" : "Left to right";
   updateReadButton();
@@ -1194,14 +1194,7 @@ async function showPage(i, dir = 0) {
       if (!isWide(i + 1)) second = u;
     }
     if (tok !== R.tok) return;
-    resetZoom();
-    $("#rdA").src = a;
-    $("#rdB").hidden = !second;
-    if (second) $("#rdB").src = second;
-    R.span = second ? 2 : 1;
-    rd.classList.toggle("two", !!second);
-    stage.scrollTop = 0;
-    if (dir) turnAnimation(dir);
+    if (!(await swapPages(a, second, dir, tok))) return;
   } catch (err) {
     if (tok === R.tok) $("#rdPage").textContent = `Page ${i + 1} failed: ${err.message}`;
     return;
@@ -1218,11 +1211,61 @@ async function showPage(i, dir = 0) {
   for (const [n, u] of R.urls) if (Math.abs(n - i) > 8) { u.then((x) => URL.revokeObjectURL(x)).catch(() => {}); R.urls.delete(n); b.forget?.(n); }
 }
 
-function turnAnimation(dir) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  pagesEl.classList.remove("turn-next", "turn-prev");
-  void pagesEl.offsetWidth;
-  pagesEl.classList.add(dir > 0 ? "turn-next" : "turn-prev");
+// Page-turn feel. The new page slides in over the old one, which drifts back and dims.
+const TURN_MS = 260;          // how long a turn takes
+const TURN_DRIFT = 30;        // how far (%) the old page drifts the other way
+const TURN_EASE = "cubic-bezier(.22,.8,.24,1)";
+
+// Put new pictures on screen. They are decoded before they're shown, so a turn never
+// flashes an empty frame; the old pages stay on screen (as a copy) until the new ones cover them.
+async function swapPages(a, second, dir, tok) {
+  const imgs = [a, second].filter(Boolean).map((url) => {
+    const im = new Image();
+    im.alt = "Comic page"; im.draggable = false; im.src = url;
+    return im;
+  });
+  await Promise.all(imgs.map((im) => im.decode().catch(() => {})));
+  if (tok !== R.tok) return false;
+  finishTurn();
+  resetZoom();
+  const animate = dir && R.fit === "page" && pagesEl.querySelector("img[src]") && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let old = null;
+  if (animate) {
+    // freeze the old pictures at their current size, then copy them behind the new ones
+    old = pagesEl.cloneNode(true);
+    [...pagesEl.querySelectorAll("img")].forEach((im, n) => {
+      const r = im.getBoundingClientRect(), c = old.querySelectorAll("img")[n];
+      if (c) Object.assign(c.style, { width: r.width + "px", height: r.height + "px", maxWidth: "none", maxHeight: "none" });
+    });
+    old.removeAttribute("id");
+    old.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+    old.className = "rd-old";
+    old.style.flexDirection = getComputedStyle(pagesEl).flexDirection;
+    stage.insertBefore(old, pagesEl);
+  }
+  imgs[0].id = "rdA";
+  if (imgs[1]) imgs[1].id = "rdB";
+  pagesEl.replaceChildren(...imgs);
+  R.span = second ? 2 : 1;
+  rd.classList.toggle("two", !!second);
+  stage.scrollTop = 0;
+  if (old) {
+    const s = (R.rtl ? -1 : 1) * Math.sign(dir);      // +1: the new page comes in from the right
+    const opts = { duration: TURN_MS, easing: TURN_EASE };
+    old.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${-s * TURN_DRIFT}%)`, opacity: 0.35 }], opts);
+    // the edge shadow fades as the page settles, so nothing pops at the end
+    const slide = pagesEl.animate([{ transform: `translateX(${s * 100}%)`, boxShadow: `${-s * 30}px 0 50px rgba(0,0,0,.75)` }, { transform: "none", boxShadow: "0 0 0 rgba(0,0,0,0)" }], opts);
+    // once the new page covers the screen, the old copy can go
+    const drop = () => old.remove();
+    slide.finished.then(drop, drop);
+    setTimeout(drop, TURN_MS + 150);
+  }
+  return true;
+}
+// A new turn while one is still moving: jump the old one to its end
+function finishTurn() {
+  pagesEl.getAnimations().forEach((an) => an.finish());
+  stage.querySelectorAll(".rd-old").forEach((x) => x.remove());
 }
 
 function nextPage() {
