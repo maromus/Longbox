@@ -778,6 +778,7 @@ function render() {
   if (view.v === "shelf") renderShelf(lib.shelves.find((s) => s.id === view.id));
   else if (view.v === "search") renderSearch(view.q);
   else if (view.v === "missing") renderMissing();
+  else if (view.v === "path") renderPath(pathById(view.id));
   else renderHome();
   watchCovers();
 }
@@ -827,6 +828,7 @@ function renderHome() {
   const rest = inProgress.slice(1, 13);
   if (rest.length) html += `<section class="band"><h2 class="h">Continue reading</h2><div class="row">${rest.map((e) => tile(e, { big: true })).join("")}</div></section>`;
   if (upNext.length) html += `<section class="band"><h2 class="h">Up next</h2><div class="row">${upNext.map((e) => tile(e, { big: true, sub: `Next in ${e.shelf.title}` })).join("")}</div></section>`;
+  html += pathCards();
   if (fresh.length) html += `<section class="band"><h2 class="h">New in your library</h2><div class="row">${fresh.map((e) => tile(e)).join("")}</div></section>`;
 
   if (lib.entries.length) {
@@ -1023,6 +1025,201 @@ async function reconnect() {
 }
 
 /* ======================================================================
+   7b. Reading paths (the data is in paths.js)
+   ====================================================================== */
+
+// Saved per path and step (all in localStorage, so backups include them):
+//   lb_pathMode:<path>          "lean" or "full"
+//   lb_pathLink:<path>:<step>   the shelves you linked by hand, as a JSON list ("[]" = not in your library)
+//   lb_pathDone:<path>:<step>   "1" = you marked the step done yourself (e.g. read it elsewhere)
+const TAGS = { core: "core", rec: "recommended", opt: "optional" };
+const words = (s) => String(s).toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+const PATHS = (window.LB_PATHS || []).map((p) => {
+  p.steps = [];
+  p.eras.forEach((era, ei) => era.steps.forEach((s) => { s.id = s.id || words(s.t).join("-"); s.era = ei; p.steps.push(s); }));
+  p.byId = new Map(p.steps.map((s) => [s.id, s]));
+  return p;
+});
+const pathById = (id) => PATHS.find((p) => p.id === id);
+const linkKey = (p, s) => `lb_pathLink:${p.id}:${s.id}`;
+const doneKey = (p, s) => `lb_pathDone:${p.id}:${s.id}`;
+const isLinkedByHand = (p, s) => localStorage.getItem(linkKey(p, s)) != null;
+const pathMode = (p) => localStorage.getItem(`lb_pathMode:${p.id}`) === "full" ? "full" : "lean";
+// Lean: core and recommended steps, no full-runs-only steps. Full runs: everything.
+const shownIn = (s, mode) => mode === "full" || (!s.full && s.tag !== "opt");
+
+// does `phrase` appear word for word, in order, inside `hay`? (both are word lists)
+function hasPhrase(hay, phrase) {
+  outer: for (let i = 0; i + phrase.length <= hay.length; i++) {
+    for (let j = 0; j < phrase.length; j++) if (hay[i + j] !== phrase[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+// The shelves a step finds by itself (see the notes at the top of paths.js)
+function autoShelves(p, s) {
+  const items = (s.m ?? [s.t]).map((x) => typeof x === "string" ? { w: x } : x);
+  const not = (s.not || []).map((w) => w.toLowerCase());
+  const pub = p.publisher.toLowerCase();
+  return lib.shelves.filter((sh) => {
+    if (sh.loose || sh.publisher.toLowerCase() !== pub) return false;
+    const hay = sh.words || (sh.words = words(sh.title));
+    if (not.some((w) => hay.includes(w))) return false;
+    return items.some((it) => {
+      if (it.y && !new RegExp(it.y).test(String(sh.years || ""))) return false;
+      const ph = words(it.w);
+      return it.exact ? hay.join(" ") === ph.join(" ") : hasPhrase(hay, ph);
+    });
+  });
+}
+function stepShelves(p, s) {
+  const saved = localStorage.getItem(linkKey(p, s));
+  if (saved != null) {
+    try { return JSON.parse(saved).map((id) => lib.shelves.find((x) => x.id === id)).filter(Boolean); } catch { /* fall through */ }
+  }
+  return autoShelves(p, s);
+}
+function setLinks(p, s, ids) { localStorage.setItem(linkKey(p, s), JSON.stringify(ids)); }
+
+// Where a step stands. A step is done when every comic on its shelves is read, when you
+// marked it done, or (for an event told inside a run) when that run is done.
+function stepState(p, s, depth = 0) {
+  const shelves = stepShelves(p, s);
+  const books = shelves.flatMap((x) => x.books);
+  const read = books.filter(isRead).length;
+  const marked = localStorage.getItem(doneKey(p, s)) === "1";
+  const run = s.in ? p.byId.get(s.in) : null;
+  const coveredBy = run && depth < 3 && stepState(p, run, depth + 1).done ? run : null;
+  const done = marked || (books.length > 0 && read === books.length) || !!coveredBy;
+  return { shelves, books, read, total: books.length, owned: books.length > 0, marked, coveredBy, done,
+    started: !done && (read > 0 || books.some(isStarted)), nextBook: books.find((b) => !isRead(b)) || null };
+}
+function pathSummary(p) {
+  const mode = pathMode(p), steps = p.steps.filter((s) => shownIn(s, mode));
+  const states = new Map(steps.map((s) => [s.id, stepState(p, s)]));
+  const done = steps.filter((s) => states.get(s.id).done).length;
+  const next = steps.find((s) => !states.get(s.id).done) || null;
+  // when the next step isn't in your library, the first one you can actually read
+  const nextOwned = next && !states.get(next.id).owned ? steps.find((s) => !states.get(s.id).done && states.get(s.id).nextBook) || null : null;
+  return { mode, steps, states, done, next, nextOwned };
+}
+
+// The "Reading paths" band on the home page
+function pathCards() {
+  if (!PATHS.length || !lib.shelves.length) return "";
+  return `<section class="band"><h2 class="h">Reading paths</h2><div class="pcards">${PATHS.map((p) => {
+    const sm = pathSummary(p), st = sm.next ? sm.states.get(sm.next.id) : null;
+    const lead = st?.nextBook || st?.books[0] || (sm.nextOwned && sm.states.get(sm.nextOwned.id).nextBook);
+    const pct = Math.round(sm.done / Math.max(1, sm.steps.length) * 100);
+    return `<button class="pcard" data-path="${esc(p.id)}"${lead ? ` data-tint="${esc(lead.key)}"${tintStyle(lead.key)}` : ""}>
+      ${lead ? `<span class="cv" data-k="${esc(lead.key)}"><span class="fb">${esc(lead.p.label)}</span></span>` : '<span class="cv pc-none"><span class="fb">?</span></span>'}
+      <span class="pc-text"><span class="pc-t">${esc(p.title)}</span>
+        <span class="pc-next">${sm.next ? `Next: ${esc(sm.next.t)}` : "Path complete"}</span>
+        ${sm.nextOwned ? `<span class="pc-m">Next you own: ${esc(sm.nextOwned.t)}</span>` : ""}
+        <span class="pc-m">${st && !st.owned ? "not in your library · " : ""}${sm.done} of ${sm.steps.length} steps · ${sm.mode === "full" ? "Full runs" : "Lean"}</span>
+        <span class="meter"><i style="width:${pct}%"></i></span></span></button>`;
+  }).join("")}</div></section>`;
+}
+
+function stepStatus(p, s, st) {
+  if (st.coveredBy && !st.marked && !(st.owned && st.read === st.total)) return `covered by ${st.coveredBy.t}`;
+  if (st.done) return st.marked && !(st.owned && st.read === st.total) ? "marked done" : "done";
+  if (!st.owned) return "not in your library";
+  if (st.read) return `${st.read} of ${st.total} read`;
+  return st.started ? "started" : plural(st.total, "comic", "comics");
+}
+function stepRow(p, s, st, n, isNext) {
+  const lead = st.nextBook || st.books[0];
+  const run = s.in ? p.byId.get(s.in) : null;
+  const pct = st.total ? Math.round(st.read / st.total * 100) : 0;
+  return `<li><button class="pstep${st.done ? " done" : ""}${isNext ? " next" : ""}${!st.owned && !st.done ? " missing" : ""}" data-step="${esc(s.id)}"${lead ? ` data-tint="${esc(lead.key)}"${tintStyle(lead.key)}` : ""}>
+    <span class="ps-n">${n}</span>
+    ${lead ? `<span class="cv" data-k="${esc(lead.key)}"><span class="fb">${esc(lead.p.label)}</span></span>` : '<span class="cv ps-none"><span class="fb">not owned</span></span>'}
+    <span class="ps-text"><span class="ps-t">${esc(s.t)}</span>
+      <span class="ps-tags"><span class="tag tag-${s.tag}">${TAGS[s.tag]}</span>${s.run ? '<span class="tag">run</span>' : ""}${s.add ? '<span class="tag tag-add">suggested</span>' : ""}${run ? `<span class="tag">inside ${esc(run.t)}</span>` : ""}${isLinkedByHand(p, s) ? '<span class="tag">linked by you</span>' : ""}</span>
+      ${s.note ? `<span class="ps-note">${esc(s.note)}</span>` : ""}
+      ${st.owned ? `<span class="meter"><i style="width:${pct}%"></i></span>` : ""}
+      <span class="ps-m">${isNext ? "<b>Next up</b> · " : ""}${esc(stepStatus(p, s, st))}</span></span>
+    ${st.done ? '<span class="ps-tick" aria-label="done"></span>' : ""}</button></li>`;
+}
+
+function renderPath(p) {
+  if (!p) { go({ v: "home" }, false); return; }
+  const sm = pathSummary(p), mode = sm.mode;
+  const nst = sm.next ? sm.states.get(sm.next.id) : null;
+  const lead = nst?.nextBook || nst?.books[0] || null;
+  const hidden = p.steps.length - sm.steps.length;
+  let html = `<section class="hero"${lead ? ` data-tint="${esc(lead.key)}"${tintStyle(lead.key)}` : ""}>${lead ? `<div class="hero-bg cv" data-k="${esc(lead.key)}"></div>` : ""}<div class="hero-in">
+    <div class="hero-top"><button class="back" id="back" aria-label="Back to library">‹ Library</button></div>
+    <h1>${esc(p.title)}</h1><p class="hero-m">${esc(p.blurb || "")} ${sm.done} of ${sm.steps.length} steps done.</p>
+    <span class="meter wide"><i style="width:${Math.round(sm.done / Math.max(1, sm.steps.length) * 100)}%"></i></span>
+    <div class="hero-acts">${sm.next
+      ? nst.nextBook ? `<button class="btn" data-open="${esc(nst.nextBook.key)}">${nst.started ? "Continue" : "Next"}: ${esc(sm.next.t)} · ${esc(nst.nextBook.p.label)}</button>`
+                     : `<button class="btn" data-step="${esc(sm.next.id)}">Next: ${esc(sm.next.t)} (not in your library)</button>`
+      : '<p class="hero-m">Path complete.</p>'}
+    ${sm.nextOwned ? `<button class="btn alt" data-open="${esc(sm.states.get(sm.nextOwned.id).nextBook.key)}">Next you own: ${esc(sm.nextOwned.t)}</button>` : ""}
+    <span class="modes" role="group" aria-label="Path mode">${[["lean", "Lean"], ["full", "Full runs"]].map(([k, l]) =>
+      `<button class="chip${mode === k ? " on" : ""}" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join("")}</span></div>
+    <p class="hero-m mode-note">${mode === "lean" ? `Lean: core and recommended steps.${hidden ? ` ${plural(hidden, "optional step or run", "optional steps and runs")} hidden.` : ""}` : "Full runs: every step, including the whole runs and optional reads. An event told inside a run ticks off when you finish that run."}
+      Long-press a step to link a shelf or mark it done.</p>
+  </div></section>`;
+  let n = 0;
+  p.eras.forEach((era, ei) => {
+    const steps = sm.steps.filter((s) => s.era === ei);
+    if (!steps.length) return;
+    const eraDone = steps.filter((s) => sm.states.get(s.id).done).length;
+    html += `<section class="band"><h2 class="h">${esc(era.title)}</h2><p class="era-m">${eraDone} of ${steps.length} done</p><ol class="psteps">${steps.map((s) => stepRow(p, s, sm.states.get(s.id), ++n, s === sm.next)).join("")}</ol></section>`;
+  });
+  main.innerHTML = html;
+  $("#back").onclick = () => history.back();
+  if (!view.keepScroll) window.scrollTo(0, 0);
+}
+
+// Tap a step: open its shelf (or choose, if it has several); with none, show its menu
+function openStep(p, s) {
+  const st = stepState(p, s);
+  if (st.shelves.length === 1) go({ v: "shelf", id: st.shelves[0].id });
+  else if (st.shelves.length > 1) openSheet(s.t, "Which shelf?", st.shelves.map((sh) => ({ label: sh.title + (sh.years ? ` (${sh.years})` : ""), run: () => go({ v: "shelf", id: sh.id }) })));
+  else stepMenu(p, s);
+}
+function stepMenu(p, s) {
+  const st = stepState(p, s);
+  const unread = st.books.filter((b) => !isRead(b));
+  openSheet(s.t, [TAGS[s.tag], stepStatus(p, s, st), isLinkedByHand(p, s) ? "linked by you" : ""].filter(Boolean).join(" · "), [
+    ...st.shelves.map((sh) => ({ label: `Open shelf: ${sh.title}`, run: () => go({ v: "shelf", id: sh.id }) })),
+    { label: st.shelves.length ? "Link a different shelf…" : "Link a shelf…", run: () => pickShelf(p, s, false) },
+    st.shelves.length ? { label: "Add another shelf to this step…", run: () => pickShelf(p, s, true) } : null,
+    isLinkedByHand(p, s) ? { label: "Go back to the automatic match", run: () => { localStorage.removeItem(linkKey(p, s)); refresh(); toast("Back to the automatic match."); } } : null,
+    st.shelves.length ? { label: "Not in my library (unlink)", danger: true, run: () => { setLinks(p, s, []); refresh(); toast(`${s.t}: marked as not in your library.`); } } : null,
+    unread.length ? { label: `Mark all ${plural(unread.length, "comic", "comics")} read`, run: () => changeBooks(unread, "read", `Marked ${s.t} read.`) } : null,
+    st.marked ? { label: "Unmark as done", run: () => markStep(p, s, false) }
+              : !st.done ? { label: "Mark this step done (read elsewhere)", run: () => markStep(p, s, true) } : null,
+  ]);
+}
+function markStep(p, s, on) {
+  const before = localStorage.getItem(doneKey(p, s));
+  if (on) localStorage.setItem(doneKey(p, s), "1"); else localStorage.removeItem(doneKey(p, s));
+  refresh();
+  toast(on ? `Marked ${s.t} done.` : `${s.t} is no longer marked done.`, () => {
+    if (before == null) localStorage.removeItem(doneKey(p, s)); else localStorage.setItem(doneKey(p, s), before);
+    refresh();
+  });
+}
+// Choose a shelf for a step: shelves from the path's publisher first, the closest names on top
+function pickShelf(p, s, add) {
+  const current = stepShelves(p, s).map((x) => x.id);
+  const want = words(s.t);
+  const score = (sh) => (sh.words || (sh.words = words(sh.title))).filter((w) => want.includes(w)).length;
+  const pub = p.publisher.toLowerCase();
+  const list = lib.shelves.filter((sh) => !sh.loose && (add ? !current.includes(sh.id) : true))
+    .sort((a, b) => (b.publisher.toLowerCase() === pub) - (a.publisher.toLowerCase() === pub) || score(b) - score(a) || byName(a.title, b.title));
+  openSheet(add ? `Add a shelf to ${s.t}` : `Link a shelf to ${s.t}`, "Closest names first.", list.map((sh) => ({
+    label: `${current.includes(sh.id) ? "✓ " : ""}${sh.title}${sh.years ? ` (${sh.years})` : ""}${sh.publisher.toLowerCase() !== pub ? ` · ${sh.publisher}` : ""}`,
+    run: () => { setLinks(p, s, add ? [...current, sh.id] : [sh.id]); refresh(); toast(`Linked ${sh.title} to ${s.t}.`); },
+  })));
+}
+
+/* ======================================================================
    8. Book and shelf menus, undo
    ====================================================================== */
 
@@ -1104,12 +1301,13 @@ function toast(text, undo) {
 // Long-press (or right-click) a book or shelf for its menu
 function setupLongPress() {
   let timer = 0, startX = 0, startY = 0, fired = false;
-  const target = (ev) => ev.target.closest(".bk, .shelf");
+  const target = (ev) => ev.target.closest(".bk, .shelf, .pstep");
   const fire = (el) => {
     fired = true;
     setTimeout(() => { fired = false; }, 800);   // only the click that ends this press is ignored
     navigator.vibrate?.(12);
-    if (el.classList.contains("shelf")) { const s = lib.shelves.find((x) => x.id === el.dataset.shelf); if (s) shelfMenu(s); }
+    if (el.classList.contains("pstep")) { const p = pathById(view.id), s = p?.byId.get(el.dataset.step); if (s) stepMenu(p, s); }
+    else if (el.classList.contains("shelf")) { const s = lib.shelves.find((x) => x.id === el.dataset.shelf); if (s) shelfMenu(s); }
     else { const e = lib.byKey.get(el.dataset.k); if (e) bookMenu(e); }
   };
   main.addEventListener("pointerdown", (ev) => {
@@ -1547,6 +1745,12 @@ async function start() {
     if (open) { openReader(lib.byKey.get(open.dataset.open)); return; }
     const bk = ev.target.closest(".bk");
     if (bk) { openReader(lib.byKey.get(bk.dataset.k)); return; }
+    const step = ev.target.closest("[data-step]");
+    if (step && view.v === "path") { const p = pathById(view.id), s = p?.byId.get(step.dataset.step); if (s) openStep(p, s); return; }
+    const path = ev.target.closest("[data-path]");
+    if (path) { go({ v: "path", id: path.dataset.path }); return; }
+    const mode = ev.target.closest("[data-mode]");
+    if (mode && view.v === "path") { localStorage.setItem(`lb_pathMode:${view.id}`, mode.dataset.mode); refresh(); return; }
     const shelf = ev.target.closest(".shelf, [data-shelf-link]");
     if (shelf) { go({ v: "shelf", id: shelf.dataset.shelf || shelf.dataset.shelfLink }); return; }
     const chip = ev.target.closest("[data-filter]");
