@@ -437,6 +437,14 @@ function buildShelves() {
   }
   for (const s of shelves.values()) {
     s.sections.sort((a, b) => (a.depth > 2) - (b.depth > 2) || byName(a.key, b.key));
+    // a reading order you set by hand (shelf Options › Set reading order) beats the file names;
+    // comics it doesn't list (added later) keep their place after the ones it does
+    const mine = savedOrder(s.id);
+    if (mine) {
+      const at = new Map(mine.map((k, i) => [k, i]));
+      for (const sec of s.sections) sec.books.sort((a, b) => (at.get(a.key) ?? 1e9) - (at.get(b.key) ?? 1e9));
+      s.custom = true;
+    }
     s.books = s.sections.flatMap((x) => x.books);
     s.books.forEach((b, i) => { b.shelf = s; b.seq = i; });
   }
@@ -444,6 +452,18 @@ function buildShelves() {
   lib.publishers = [...new Set(lib.shelves.map((s) => s.publisher))];
 }
 const nextInShelf = (e) => e.shelf?.books[e.seq + 1] || null;
+
+// Reading orders set by hand: lb_order:<shelf id> = the comics' keys, in order
+const orderKey = (id) => "lb_order:" + id;
+function savedOrder(id) {
+  try { const list = JSON.parse(localStorage.getItem(orderKey(id)) || "null"); return Array.isArray(list) && list.length ? list : null; }
+  catch { return null; }
+}
+function setOrder(id, keys) {
+  if (keys) localStorage.setItem(orderKey(id), JSON.stringify(keys)); else localStorage.removeItem(orderKey(id));
+  buildShelves();
+  refresh();
+}
 
 /* ======================================================================
    4. Reading progress, activity and stats
@@ -758,14 +778,14 @@ function note(text, button) {
 const KIND_BADGE = { multi: "multi-issue", extra: "extra", volume: "collected" };
 
 // One book tile
-function tile(e, { order = false, big = false, sub = null } = {}) {
+function tile(e, { order = false, big = false, sub = null, num = null, dim = false } = {}) {
   const p = progress[e.key], read = p?.read;
   const pct = !read && p?.pages ? Math.round((p.page + 1) / p.pages * 100) : 0;
   const badge = e.p.note || KIND_BADGE[e.p.kind] || "";
   const line = sub ?? [e.p.year, read ? "read" : pct ? `page ${p.page + 1} of ${p.pages}` : ""].filter(Boolean).join(" · ");
-  return `<button class="bk${big ? " big" : ""}${read ? " done" : ""}" data-k="${esc(e.key)}">
+  return `<button class="bk${big ? " big" : ""}${read ? " done" : ""}${dim ? " dim" : ""}" data-k="${esc(e.key)}">
     <span class="cv" data-k="${esc(e.key)}"><span class="fb">${esc(e.p.label)}</span>
-    ${order && e.p.order != null ? `<span class="ord">${esc(e.p.order)}</span>` : ""}${badge ? `<span class="kb">${esc(badge)}</span>` : ""}
+    ${num != null ? `<span class="ord">${num}</span>` : order && e.p.order != null ? `<span class="ord">${esc(e.p.order)}</span>` : ""}${badge ? `<span class="kb">${esc(badge)}</span>` : ""}
     ${!read && isNew(e) ? '<span class="nw">NEW</span>' : ""}
     ${read ? '<span class="tick" aria-label="read"></span>' : ""}${pct ? `<span class="pg"><i style="width:${pct}%"></i></span>` : ""}</span>
     <span class="cap">${esc(e.p.label)}</span>${line ? `<span class="sub">${esc(line)}</span>` : ""}</button>`;
@@ -778,6 +798,7 @@ function go(next, push = true) {
   else render();
 }
 function render() {
+  if (arrange && !(view.v === "shelf" && view.id === arrange.id)) arrange = null;
   $("#q").value = view.v === "search" ? view.q : "";
   if (!lib.handle) return renderWelcome();
   if (view.v === "shelf") renderShelf(lib.shelves.find((s) => s.id === view.id));
@@ -933,14 +954,55 @@ function shelfGapLines(s) {
   ]);
 }
 
+// Set reading order: tap the comics in the order you want; Save keeps it (in this browser,
+// and in backups). Comics you don't tap go after the ones you did, in their current order.
+let arrange = null; // { id: shelf id, keys: [tapped, in order] }
+function startArrange(s) { arrange = { id: s.id, keys: [] }; render(); }
+function arrangeTap(e) {
+  const i = arrange.keys.indexOf(e.key);
+  if (i >= 0) arrange.keys.splice(i, 1); else arrange.keys.push(e.key);
+  refresh();
+}
+function saveArrange(s) {
+  const before = savedOrder(s.id), keys = [...arrange.keys, ...s.books.map((b) => b.key).filter((k) => !arrange.keys.includes(k))];
+  arrange = null;
+  setOrder(s.id, keys);
+  toast("Reading order saved.", () => setOrder(s.id, before));
+}
+function arrangeHero(s) {
+  const n = arrange.keys.length, all = n === s.books.length;
+  return `<section class="hero arrange"><div class="hero-in">
+    <h1>${esc(s.title)}</h1>
+    <p class="hero-m"><b>Set reading order:</b> tap the comics in the order to read them. Tap a numbered one again to take it out.
+      ${n && !all ? ` Any you don't tap go after the rest.` : ""}</p>
+    <p class="hero-m arrange-count">${n} of ${s.books.length} placed</p>
+    <div class="hero-acts"><button class="btn" id="arrSave"${n ? "" : " disabled"}>Save order</button>
+    <button class="chip" id="arrUndo"${n ? "" : " disabled"}>Undo last</button>
+    <button class="chip" id="arrCancel">Cancel</button></div>
+  </div></section>`;
+}
 function renderShelf(s) {
   if (!s) { go({ v: "home" }, false); return; }
+  if (arrange && arrange.id === s.id) {
+    let html = arrangeHero(s);
+    for (const sec of s.sections) {
+      if (!sec.books.length) continue;
+      if (sec.title) html += `<h3 class="sech">${sec.crumbs.length ? `<span class="crumb">${esc(sec.crumbs.join(" › "))}</span>` : ""}${esc(sec.title)}</h3>`;
+      html += `<div class="grid">${sec.books.map((b) => { const i = arrange.keys.indexOf(b.key); return tile(b, { num: i >= 0 ? i + 1 : null, dim: i < 0 && arrange.keys.length > 0 }); }).join("")}</div>`;
+    }
+    main.innerHTML = html;
+    $("#arrSave").onclick = () => saveArrange(s);
+    $("#arrUndo").onclick = () => { arrange.keys.pop(); refresh(); };
+    $("#arrCancel").onclick = () => { arrange = null; refresh(); };
+    if (!view.keepScroll) window.scrollTo(0, 0);
+    return;
+  }
   const st = shelfStats(s), next = firstUnread(s), gaps = shelfGapLines(s), hide = hideRead();
   const lead = next || s.books[0];
   let html = `<section class="hero" data-tint="${esc(lead.key)}"${tintStyle(lead.key)}><div class="hero-bg cv" data-k="${esc(lead.key)}"></div><div class="hero-in">
     <div class="hero-top"><button class="back" id="back" aria-label="Back to library">‹ ${esc(s.publisher)}</button>
     <button class="back" id="shelfMenu" aria-label="Shelf options">⋯ Options</button></div>
-    <h1>${esc(s.title)}</h1><p class="hero-m">${esc([s.years, plural(st.total, "comic", "comics"), st.read ? `${st.read} read` : ""].filter(Boolean).join(" · "))}${readsRtl(s) ? " · right to left" : ""}</p>
+    <h1>${esc(s.title)}</h1><p class="hero-m">${esc([s.years, plural(st.total, "comic", "comics"), st.read ? `${st.read} read` : ""].filter(Boolean).join(" · "))}${readsRtl(s) ? " · right to left" : ""}${s.custom ? " · your reading order" : ""}</p>
     <span class="meter wide"><i style="width:${Math.round(st.read / st.total * 100)}%"></i></span>
     <div class="hero-acts">${next ? `<button class="btn" id="cont">${st.read || st.started ? "Continue" : "Start"}: ${esc(next.p.label)}</button>` : '<p class="hero-m">All read.</p>'}
     <button class="chip${hide ? " on" : ""}" id="hideRead" aria-pressed="${hide}">Hide read</button></div>
@@ -952,7 +1014,7 @@ function renderShelf(s) {
     if (!books.length) continue;
     shown += books.length;
     if (sec.title) html += `<h3 class="sech">${sec.crumbs.length ? `<span class="crumb">${esc(sec.crumbs.join(" › "))}</span>` : ""}${sec.order != null ? `<span class="step">${esc(sec.order)}</span>` : ""}${esc(sec.title)}</h3>`;
-    html += `<div class="grid">${books.map((b) => tile(b, { order: sec.ordered })).join("")}</div>`;
+    html += `<div class="grid">${books.map((b) => tile(b, { order: sec.ordered, num: s.custom ? b.seq + 1 : null })).join("")}</div>`;
   }
   if (!shown) html += `<section class="band"><p class="empty">Everything on this shelf is read. <button class="link" id="showRead">Show read books</button></p></section>`;
   main.innerHTML = html;
@@ -1312,7 +1374,7 @@ function renderStep(p, s) {
       if (!books.length) continue;
       shown += books.length;
       if (sec.title) html += `<h3 class="sech">${sec.crumbs.length ? `<span class="crumb">${esc(sec.crumbs.join(" › "))}</span>` : ""}${sec.order != null ? `<span class="step">${esc(sec.order)}</span>` : ""}${esc(sec.title)}</h3>`;
-      html += `<div class="grid">${books.map((b) => tile(b, { order: sec.ordered })).join("")}</div>`;
+      html += `<div class="grid">${books.map((b) => tile(b, { order: sec.ordered && !sh.custom })).join("")}</div>`;
     }
   }
   if (!shown) html += `<section class="band"><p class="empty">Everything in this step is read. <button class="link" id="showRead">Show read books</button></p></section>`;
@@ -1433,6 +1495,8 @@ function shelfMenu(s) {
     read.length ? { label: `Mark the whole shelf unread (${read.length})`, danger: true, run: () => changeBooks(s.books, "unread", `Marked ${s.title} unread.`) } : null,
     { label: readsRtl(s) ? "Read left to right (normal)" : "Read right to left (manga)", run: () => { localStorage.setItem("lb_rtl:" + s.id, readsRtl(s) ? "off" : "on"); render(); toast(readsRtl(s) ? "This shelf now reads right to left." : "This shelf now reads left to right."); } },
     { label: hideRead() ? "Show read books" : "Hide read books", run: () => { localStorage.setItem("lb_hideRead", hideRead() ? "off" : "on"); render(); } },
+    s.books.length > 1 ? { label: s.custom ? "Set reading order again…" : "Set reading order…", run: () => startArrange(s) } : null,
+    s.custom ? { label: "Go back to file-name order", run: () => { const before = savedOrder(s.id); setOrder(s.id, null); toast("Back to file-name order.", () => setOrder(s.id, before)); } } : null,
   ]);
 }
 
@@ -1880,6 +1944,7 @@ async function importBackup(file) {
   R.spread = localStorage.getItem("lb_spread") !== "off";
   shelfFilter = localStorage.getItem("lb_shelfFilter") || "all";
   applyLook();
+  if (lib.entries?.length) buildShelves();
   render();
   toast(`Restored: ${plural(n, "book", "books")} updated.`);
 }
@@ -1894,6 +1959,7 @@ async function start() {
     const open = ev.target.closest("[data-open]");
     if (open) { openReader(lib.byKey.get(open.dataset.open)); return; }
     const bk = ev.target.closest(".bk");
+    if (bk && arrange && view.v === "shelf") { const e = lib.byKey.get(bk.dataset.k); if (e) arrangeTap(e); return; }
     if (bk) { openReader(lib.byKey.get(bk.dataset.k)); return; }
     const step = ev.target.closest("[data-step]");
     if (step && view.v === "path") { const p = pathById(view.id), s = p?.byId.get(step.dataset.step); if (s) openStep(p, s); return; }

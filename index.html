@@ -84,6 +84,10 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .cv .tick{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:14px;background:var(--ok);box-shadow:0 2px 6px rgba(0,0,0,.4)}
 .cv .tick::after{content:"";position:absolute;left:10px;top:6px;width:7px;height:13px;border:solid #0e2a19;border-width:0 3px 3px 0;transform:rotate(45deg)}
 .bk.done .cv{filter:saturate(.55) brightness(.8)}
+.bk.dim .cv{opacity:.4}
+.hero.arrange{background:var(--card);border-bottom:3px solid var(--yel)}
+.arrange-count{font-weight:700}
+.btn[disabled],.chip[disabled]{opacity:.45;pointer-events:none}
 .cv .pg{position:absolute;left:0;right:0;bottom:0;height:6px;background:rgba(0,0,0,.55)}.cv .pg i{display:block;height:100%;background:var(--yel)}
 .bk .cap{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:9px;font-weight:600;font-size:15px;line-height:1.25}
 .bk .sub{display:block;color:var(--dim);font-size:13px}
@@ -436,7 +440,7 @@ body.theme-comic{background:radial-gradient(rgba(255,255,255,.045) 1.1px,transpa
 <div id="sheet" hidden><div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><h2 id="sheetTitle"></h2><p id="sheetSub"></p><div id="sheetActs"></div><button id="sheetCancel">Cancel</button></div></div>
 <div id="toast" hidden role="status"><span id="toastText"></span><button id="toastUndo">Undo</button></div>
 <script src="lib/zip.js?v=202612101400"></script>
-<script src="paths.js?v=202612121300"></script>
-<script src="app.js?v=202612121300"></script>
+<script src="paths.js?v=202612121400"></script>
+<script src="app.js?v=202612121400"></script>
 </body>
 </html>
