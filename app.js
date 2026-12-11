@@ -1152,9 +1152,14 @@ const isRootShelf = (sh) => sh.loose && sh.books[0]?.path.length === 0;
 const looseFor = (p, sh) => sh.loose && (isRootShelf(sh) || sh.publisher.toLowerCase() === p.publisher.toLowerCase());
 // Does a step name this loose comic? Its name before any brackets, e.g. "Secret War" from
 // "Secret War (2009).cbr", checked like a folder name; issue ranges count here too.
+
+// A single issue goes by its series ("Final Crisis" from "Final Crisis 001 - Superman Beyond");
+// a trade or book with no issue number goes by its whole name, so "Forever Evil - Arkham War"
+// is told apart from "Forever Evil" and "Justice League v5 - Forever Heroes" is found by its title.
 function bookHits(s, b) {
   const y = b.p.yearFrom || b.p.year || 0;
-  const hits = nameHits(s, b.words || (b.words = words(b.p.series || b.p.head || "")), String(y || ""), y, true);
+  const name = b.p.issue == null ? b.p.head || b.p.series : b.p.series || b.p.head;
+  const hits = nameHits(s, b.words || (b.words = words(name || "")), String(y || ""), y, true);
   return hits.length && (!hits.every((it) => it.r) || inRanges(b, hits.map((it) => it.r)));
 }
 
