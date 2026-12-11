@@ -50,7 +50,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
   <button class="logo" id="home" aria-label="Longbox home">Longbox</button>
   <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.5-4.5"/></svg><input id="q" type="search" placeholder="Search titles, series, shelves" aria-label="Search"></label>
   <button class="iconbtn" id="menuBtn" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
-  <div class="menu" id="menu" hidden><button id="mRescan">Rescan for new comics</button><button id="mLook">Change the look</button><button id="mMissing">Missing issues</button><button id="mBackup">Back up reading history</button><button id="mRestore">Restore from a backup</button><button id="mFolder">Choose a different folder</button></div>
+  <div class="menu" id="menu" hidden><button id="mRescan">Rescan for new comics</button><button id="mLook">Change the look</button><button id="mMissing">Missing issues</button><button id="mBackup">Back up reading history</button><button id="mRestore">Restore from a backup</button><button id="mReset">Reset reading stats</button><button id="mFolder">Choose a different folder</button></div>
 <input type="file" id="restoreFile" accept="application/json,.json" hidden>
 </header>
 <div class="note" id="note" hidden><span id="noteText"></span><button class="btn" id="noteBtn" hidden></button></div>
@@ -440,7 +440,7 @@ body.theme-comic{background:radial-gradient(rgba(255,255,255,.045) 1.1px,transpa
 <div id="sheet" hidden><div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><h2 id="sheetTitle"></h2><p id="sheetSub"></p><div id="sheetActs"></div><button id="sheetCancel">Cancel</button></div></div>
 <div id="toast" hidden role="status"><span id="toastText"></span><button id="toastUndo">Undo</button></div>
 <script src="lib/zip.js?v=202612101400"></script>
-<script src="paths.js?v=202612121500"></script>
-<script src="app.js?v=202612121500"></script>
+<script src="paths.js?v=202612121600"></script>
+<script src="app.js?v=202612121600"></script>
 </body>
 </html>

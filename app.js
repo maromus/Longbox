@@ -504,6 +504,32 @@ function notePageTurn() {
 }
 async function loadActivity() { Object.assign(activity, (await db.get("kv", "activity")) || {}); }
 
+// Reset (menu › Reset reading stats): "stats" clears the streak, pages per day and the
+// finished dates; "all" also clears every read mark, page and path step marked done.
+// Shelves, links, reading orders and settings stay. Undo puts it all back.
+function resetMenu() {
+  openSheet("Reset reading stats", "Start fresh, e.g. after testing. You can undo straight after.", [
+    { label: "Reset the stats only (streak, pages, finished this month)", run: () => resetReading(false) },
+    { label: "Reset everything: stats, read marks and pages, path steps marked done", danger: true, run: () => resetReading(true) },
+  ]);
+}
+function resetReading(all) {
+  const before = { progress: JSON.parse(JSON.stringify(progress)), activity: { ...activity }, done: {} };
+  for (const k of Object.keys(activity)) delete activity[k];
+  if (all) {
+    for (const k of Object.keys(progress)) delete progress[k];
+    for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k.startsWith("lb_pathDone:")) { before.done[k] = localStorage.getItem(k); localStorage.removeItem(k); } }
+  } else for (const p of Object.values(progress)) delete p.readAt;
+  const save = () => { db.set("kv", "activity", activity); saveProgress(); refresh(); };
+  save();
+  toast(all ? "Everything reset." : "Reading stats reset.", () => {
+    for (const k of Object.keys(progress)) delete progress[k];
+    Object.assign(progress, before.progress);
+    Object.assign(activity, before.activity);
+    for (const [k, v] of Object.entries(before.done)) localStorage.setItem(k, v);
+    save();
+  });
+}
 function readingStats() {
   const day = 864e5, today = new Date();
   let streak = 0;
@@ -1995,6 +2021,7 @@ async function start() {
   $("#mLook").onclick = () => { menu.hidden = true; lookMenu(); };
   applyLook();
   $("#mBackup").onclick = () => { menu.hidden = true; exportBackup(); };
+  $("#mReset").onclick = () => { menu.hidden = true; resetMenu(); };
   $("#mRestore").onclick = () => { menu.hidden = true; $("#restoreFile").click(); };
   $("#restoreFile").onchange = (ev) => { const f = ev.target.files[0]; ev.target.value = ""; if (f) importBackup(f); };
   addEventListener("click", (ev) => { if (!ev.target.closest("#menu,#menuBtn")) menu.hidden = true; });
