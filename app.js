@@ -1207,14 +1207,18 @@ function sectionClaims(p) {
   }
   // A step with no folder or sub-folder of its own looks for its comics by file name inside
   // other folders: "05 - Final Crisis 001.cbr" in a flat Morrison reading-order folder.
-  // Steps that have their own folder never take comics out of others (no tie-ins pulled out of events).
+  // Steps that have their own folder never take comics out of others (no tie-ins pulled out of events),
+  // and nothing is taken out of an event's own folder: The Flash #21 stays in "Batman - The Button",
+  // while a run's folder (Morrison's Batman) can hand its events out.
   const owned = new Set(map.values());
+  const shelfHit = (s, sh) => nameHits(s, sh.words || (sh.words = words(sh.title)), sh.years, shelfStart(sh)).length > 0;
+  const mine = lib.shelves.filter((sh) => !sh.loose && sh.publisher.toLowerCase() === pub);
+  const eventShelf = new Set(mine.filter((sh) => p.steps.some((s) => !s.run && shelfHit(s, sh))).map((sh) => sh.id));
   for (const s of p.steps) {
     if (owned.has(s.id)) continue;
-    const named = lib.shelves.some((sh) => !sh.loose && sh.publisher.toLowerCase() === pub && nameHits(s, sh.words || (sh.words = words(sh.title)), sh.years, shelfStart(sh)).length);
-    if (named) continue;
-    for (const sh of lib.shelves) {
-      if (sh.loose || sh.publisher.toLowerCase() !== pub) continue;
+    if (mine.some((sh) => shelfHit(s, sh))) continue;
+    for (const sh of mine) {
+      if (eventShelf.has(sh.id)) continue;
       for (const b of sh.books) if (!map.has(b.key) && !map.has(b.path.join(" › ")) && bookHits(s, b)) map.set(b.key, s.id);
     }
   }
