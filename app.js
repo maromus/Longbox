@@ -1356,7 +1356,14 @@ function bookMenu(e) {
   ]);
 }
 
-const readsRtl = (s) => !!s && localStorage.getItem("lb_rtl:" + s.id) === "on";
+// Right to left: your choice for the shelf if you made one, else on for any shelf in a
+// folder with "manga" in its name (Comics/Manga/Akira, or a shelf called "Akira (Manga)")
+const MANGA_FOLDER = /\bmanga\b/i;
+const readsRtl = (s) => {
+  if (!s) return false;
+  const set = localStorage.getItem("lb_rtl:" + s.id);
+  return set ? set === "on" : MANGA_FOLDER.test(s.id);
+};
 function shelfMenu(s) {
   const unread = s.books.filter((b) => !isRead(b)), read = s.books.filter(isRead);
   openSheet(s.title, s.publisher, [
