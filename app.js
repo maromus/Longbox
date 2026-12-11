@@ -784,6 +784,7 @@ function render() {
   else if (view.v === "search") renderSearch(view.q);
   else if (view.v === "missing") renderMissing();
   else if (view.v === "path") renderPath(pathById(view.id));
+  else if (view.v === "step") { const p = pathById(view.path); renderStep(p, p?.byId.get(view.step)); }
   else renderHome();
   watchCovers();
 }
@@ -1278,12 +1279,51 @@ function renderPath(p) {
   if (!view.keepScroll) window.scrollTo(0, 0);
 }
 
-// Tap a step: open its shelf (or choose, if it has several); with none, show its menu
+// Tap a step: a step that is one whole shelf opens that shelf; a step that is part of a
+// shelf (Final Crisis inside a Morrison folder), an issue range or several shelves opens a
+// page with just its own comics. With no comics, its menu.
 function openStep(p, s) {
   const st = stepState(p, s);
-  if (st.shelves.length === 1) go({ v: "shelf", id: st.shelves[0].id });
-  else if (st.shelves.length > 1) openSheet(s.t, "Which shelf?", st.parts.map((x) => ({ label: partName(x), run: () => go({ v: "shelf", id: x.shelf.id }) })));
-  else stepMenu(p, s);
+  if (!st.books.length) stepMenu(p, s);
+  else if (st.shelves.length === 1 && st.books.length === st.shelves[0].books.length) go({ v: "shelf", id: st.shelves[0].id });
+  else go({ v: "step", path: p.id, step: s.id });
+}
+// The step's own comics, in their shelves' order, under their sub-folder headings
+function renderStep(p, s) {
+  if (!p || !s) { go({ v: "home" }, false); return; }
+  const st = stepState(p, s), hide = hideRead();
+  if (!st.books.length) { go({ v: "path", id: p.id }, false); return; }
+  const mine = new Set(st.books.map((b) => b.key)), next = st.nextBook, lead = next || st.books[0];
+  const shelves = [...new Set(st.shelves)];
+  let html = `<section class="hero" data-tint="${esc(lead.key)}"${tintStyle(lead.key)}><div class="hero-bg cv" data-k="${esc(lead.key)}"></div><div class="hero-in">
+    <div class="hero-top"><button class="back" id="back" aria-label="Back to the path">‹ ${esc(p.title)}</button>
+    <button class="back" id="stepOpts" aria-label="Step options">⋯ Options</button></div>
+    <h1>${esc(s.t)}</h1><p class="hero-m">${esc([s.note, plural(st.total, "comic", "comics"), st.read ? `${st.read} read` : ""].filter(Boolean).join(" · "))}</p>
+    <span class="meter wide"><i style="width:${Math.round(st.read / st.total * 100)}%"></i></span>
+    <div class="hero-acts">${next ? `<button class="btn" id="cont">${st.read || st.started ? "Continue" : "Start"}: ${esc(next.p.label)}</button>` : '<p class="hero-m">All read.</p>'}
+    <button class="chip${hide ? " on" : ""}" id="hideRead" aria-pressed="${hide}">Hide read</button>
+    ${shelves.map((sh) => `<button class="chip" data-shelf-link="${esc(sh.id)}">Whole shelf: ${esc(folderName(sh))}</button>`).join("")}</div>
+  </div></section>`;
+  let shown = 0;
+  for (const sh of shelves) {
+    if (shelves.length > 1) html += `<h3 class="sech">${esc(folderName(sh))}</h3>`;
+    for (const sec of sh.sections) {
+      const books = sec.books.filter((b) => mine.has(b.key) && !(hide && isRead(b)));
+      if (!books.length) continue;
+      shown += books.length;
+      if (sec.title) html += `<h3 class="sech">${sec.crumbs.length ? `<span class="crumb">${esc(sec.crumbs.join(" › "))}</span>` : ""}${sec.order != null ? `<span class="step">${esc(sec.order)}</span>` : ""}${esc(sec.title)}</h3>`;
+      html += `<div class="grid">${books.map((b) => tile(b, { order: sec.ordered })).join("")}</div>`;
+    }
+  }
+  if (!shown) html += `<section class="band"><p class="empty">Everything in this step is read. <button class="link" id="showRead">Show read books</button></p></section>`;
+  main.innerHTML = html;
+  $("#back").onclick = () => history.back();
+  $("#cont")?.addEventListener("click", () => openReader(next));
+  $("#stepOpts").onclick = () => stepMenu(p, s);
+  const toggleHide = () => { localStorage.setItem("lb_hideRead", hideRead() ? "off" : "on"); render(); };
+  $("#hideRead").onclick = toggleHide;
+  $("#showRead")?.addEventListener("click", toggleHide);
+  if (!view.keepScroll) window.scrollTo(0, 0);
 }
 function stepMenu(p, s) {
   const st = stepState(p, s);
@@ -1892,7 +1932,7 @@ async function start() {
   addEventListener("popstate", (ev) => {
     if (!sheet.hidden) closeSheet();
     if (!rd.hidden && !ev.state?.reader) { closeReader(false); return; }
-    view = ev.state && ev.state.v ? { v: ev.state.v, id: ev.state.id, q: ev.state.q } : { v: "home" };
+    view = ev.state && ev.state.v ? { v: ev.state.v, id: ev.state.id, q: ev.state.q, path: ev.state.path, step: ev.state.step } : { v: "home" };
     render();
   });
 
