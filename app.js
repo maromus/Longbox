@@ -1066,14 +1066,16 @@ function hasPhrase(hay, phrase) {
 }
 // Does a step's name rule (m, not, from in paths.js) pick a folder? hay = the folder's name
 // as words, years = its "(2009-2011)" text, start = the year it starts (0 = unknown)
-function nameHits(s, hay, years, start) {
+function nameHits(s, hay, years, start, book = false) {
   const items = (s.m ?? [s.t]).map((x) => typeof x === "string" ? { w: x } : x);
   if ((s.not || []).some((w) => hay.includes(w.toLowerCase()))) return [];
   // an older series with the same name (Secret War 1984 vs 2004): skip folders that start
   // more than 2 years before the step's era (a step's `from` overrides; 0 = no check)
   if (s.from && start && start < s.from - 2) return [];
   return items.filter((it) => {
-    if (it.y && !new RegExp(it.y).test(String(years || start || ""))) return false;
+    // a single comic carries one year, so a run's "^2009" also takes 2010-2011 issues
+    const runYear = book && /^\^(\d{4})$/.exec(it.y || "");
+    if (runYear ? !(start >= +runYear[1] && start <= +runYear[1] + 2) : it.y && !new RegExp(it.y).test(String(years || start || ""))) return false;
     const ph = words(it.w);
     return it.exact ? hay.join(" ") === ph.join(" ") : hasPhrase(hay, ph);
   });
@@ -1089,7 +1091,7 @@ const looseFor = (p, sh) => sh.loose && (isRootShelf(sh) || sh.publisher.toLower
 // "Secret War (2009).cbr", checked like a folder name; issue ranges count here too.
 function bookHits(s, b) {
   const y = b.p.yearFrom || b.p.year || 0;
-  const hits = nameHits(s, b.words || (b.words = words(b.p.series || b.p.head || "")), String(y || ""), y);
+  const hits = nameHits(s, b.words || (b.words = words(b.p.series || b.p.head || "")), String(y || ""), y, true);
   return hits.length && (!hits.every((it) => it.r) || inRanges(b, hits.map((it) => it.r)));
 }
 
@@ -1109,6 +1111,19 @@ function sectionClaims(p) {
       if (nameHits(s, sec.words || (sec.words = words(sec.title)), "", sectionStart(sec)).length) map.set(sec.key, s.id);
     }
   }
+  // A step with no folder or sub-folder of its own looks for its comics by file name inside
+  // other folders: "05 - Final Crisis 001.cbr" in a flat Morrison reading-order folder.
+  // Steps that have their own folder never take comics out of others (no tie-ins pulled out of events).
+  const owned = new Set(map.values());
+  for (const s of p.steps) {
+    if (owned.has(s.id)) continue;
+    const named = lib.shelves.some((sh) => !sh.loose && sh.publisher.toLowerCase() === pub && nameHits(s, sh.words || (sh.words = words(sh.title)), sh.years, shelfStart(sh)).length);
+    if (named) continue;
+    for (const sh of lib.shelves) {
+      if (sh.loose || sh.publisher.toLowerCase() !== pub) continue;
+      for (const b of sh.books) if (!map.has(b.key) && !map.has(b.path.join(" › ")) && bookHits(s, b)) map.set(b.key, s.id);
+    }
+  }
   p.claims = { of: lib.shelves, map };
   return map;
 }
@@ -1122,7 +1137,7 @@ function autoParts(p, s) {
   for (const sh of lib.shelves) {
     if (looseFor(p, sh)) {
       const mine = sh.books.filter((b) => claims.get(b.key) === s.id);
-      if (mine.length) parts.push({ shelf: sh, books: mine, sections: null, ranges: null });
+      if (mine.length) parts.push({ shelf: sh, books: mine, loose: true, sections: null, ranges: null });
       continue;
     }
     if (sh.loose || sh.publisher.toLowerCase() !== pub) continue;
@@ -1130,10 +1145,16 @@ function autoParts(p, s) {
     if (hits.length) {
       const keep = sh.sections.filter((sec) => !claims.has(sec.key) || claims.get(sec.key) === s.id);
       if (!keep.length) continue;
-      parts.push({ shelf: sh, sections: keep.length === sh.sections.length ? null : keep, ranges: hits.every((it) => it.r) ? hits.map((it) => it.r) : null });
+      const ranges = hits.every((it) => it.r) ? hits.map((it) => it.r) : null;
+      const all = keep.flatMap((sec) => sec.books), books = all.filter((b) => !claims.has(b.key) || claims.get(b.key) === s.id);
+      if (!books.length) continue;
+      parts.push(books.length < all.length ? { shelf: sh, books, sections: null, ranges }
+        : { shelf: sh, sections: keep.length === sh.sections.length ? null : keep, ranges });
     } else {
       const mine = sh.sections.filter((sec) => claims.get(sec.key) === s.id);
       if (mine.length) parts.push({ shelf: sh, sections: mine, ranges: null });
+      const picked = sh.books.filter((b) => claims.get(b.key) === s.id);
+      if (picked.length) parts.push({ shelf: sh, books: picked, picked: true, sections: null, ranges: null });
     }
   }
   return parts;
@@ -1147,7 +1168,8 @@ function shelfStart(sh) {
 }
 const folderName = (sh) => sh.id.slice(sh.publisher.length + 1) || sh.title;
 // "Grant Morrison's Batman › Final Crisis" for a part that is only some sub-folders
-const partName = (x) => x.books ? `${x.shelf.publisher} › loose: ${x.books.map((b) => b.p.label).slice(0, 3).join(", ")}${x.books.length > 3 ? "…" : ""}`
+const partName = (x) => x.loose ? `${x.shelf.publisher} › loose: ${x.books.map((b) => b.p.label).slice(0, 3).join(", ")}${x.books.length > 3 ? "…" : ""}`
+  : x.picked ? `${folderName(x.shelf)} › ${[...new Set(x.books.map((b) => b.p.series || b.p.label))].join(", ")} (${plural(x.books.length, "comic", "comics")})`
   : folderName(x.shelf) + (x.sections && x.sections.every((sec) => sec.title) ? ` › ${x.sections.map((sec) => sec.title).join(", ")}` : "");
 // shelves you linked by hand always count whole
 function stepParts(p, s) {
